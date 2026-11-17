@@ -24,6 +24,33 @@ class ProjectWorkflowService:
         return notif
 
     @classmethod
+    def ceo_finalize_project(cls, db: Session, project_id: int, ceo_user: User) -> Project:
+        """
+        Step 1: CEO finalizes a project. Must be executed by CEO before Admin assignment.
+        """
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if not project:
+            raise ValueError(f"Project #{project_id} not found.")
+
+        project.is_finalized = True
+        db.commit()
+        db.refresh(project)
+
+        # Private Audit Log entry reserved for CEO tracking
+        audit = AuditLog(
+            user_id=ceo_user.id,
+            user_email=ceo_user.email,
+            action="CEO_PROJECT_FINALIZED",
+            entity="project",
+            entity_id=str(project.id),
+            details=f"CEO {ceo_user.full_name} finalized project '{project.title}'"
+        )
+        db.add(audit)
+        db.commit()
+
+        return project
+
+    @classmethod
     def convert_lead_to_client_and_project(cls, db: Session, req: ConvertLeadRequest, creator_user: User) -> Project:
         lead = db.query(Enquiry).filter(Enquiry.id == req.lead_id).first()
         if not lead:
@@ -46,24 +73,22 @@ class ProjectWorkflowService:
                 primary_contact_name=lead.name,
                 primary_contact_email=lead.email,
                 tier="Standard Enterprise",
-                manager_id=req.manager_id
+                manager_id=None  # Must be assigned via Admin only after CEO finalization
             )
             db.add(client)
             db.commit()
             db.refresh(client)
-        elif req.manager_id and not client.manager_id:
-            client.manager_id = req.manager_id
-            db.commit()
 
-        # 3. Create project record assigned to manager
+        # 3. Create project record (unfinalized by default)
         project = Project(
             client_id=client.id,
-            manager_id=req.manager_id,
+            manager_id=None,  # Unassigned until CEO finalizes
             title=req.project_title,
             description=lead.message,
             budget=req.budget or lead.budget,
             target_delivery_date=req.target_delivery_date,
             status="planning",
+            is_finalized=False,  # CEO must mark as True first
             progress_percentage=0
         )
         db.add(project)
@@ -85,17 +110,6 @@ class ProjectWorkflowService:
         lead.converted_project_id = project.id
         db.commit()
 
-        # 6. Notify Manager if assigned
-        if req.manager_id:
-            cls.create_notification(
-                db=db,
-                user_id=req.manager_id,
-                title="New Project Assigned",
-                message=f"You have been assigned as Project Manager for '{project.title}' ({client.name}).",
-                link=f"/manager#project-{project.id}",
-                n_type="project_assignment"
-            )
-
         # Audit log
         audit = AuditLog(
             user_id=creator_user.id,
@@ -103,7 +117,7 @@ class ProjectWorkflowService:
             action="LEAD_CONVERTED_TO_PROJECT",
             entity="project",
             entity_id=str(project.id),
-            details=f"Lead #{lead.id} converted into Client '{client.name}' and Project '{project.title}'"
+            details=f"Lead #{lead.id} converted into Client '{client.name}' and Project '{project.title}' (Pending CEO Finalization)"
         )
         db.add(audit)
         db.commit()
@@ -112,10 +126,21 @@ class ProjectWorkflowService:
 
     @classmethod
     def assign_client_manager(cls, db: Session, client_id: int, manager_id: int, current_user: User) -> Client:
+        """
+        Step 2: Admin assigns finalized project to Manager.
+        Rejects request if the underlying project has NOT been finalized by the CEO.
+        """
         client = db.query(Client).filter(Client.id == client_id).first()
         if not client:
             raise ValueError(f"Client #{client_id} not found")
-        
+
+        # Verify that projects associated with this client are finalized by CEO
+        unfinalized_projects = [p for p in client.projects if not getattr(p, 'is_finalized', False)]
+        if unfinalized_projects:
+            raise ValueError(
+                f"Cannot assign Manager: Project '{unfinalized_projects[0].title}' must be finalized by the CEO first."
+            )
+
         manager = db.query(User).filter(User.id == manager_id).first()
         if not manager:
             raise ValueError(f"Manager #{manager_id} not found")
@@ -123,8 +148,8 @@ class ProjectWorkflowService:
             raise ValueError(f"User '{manager.full_name}' is not a Manager")
 
         client.manager_id = manager.id
-        
-        # Also assign manager to client's existing projects if unassigned
+
+        # Assign manager to client's finalized projects
         for p in client.projects:
             if not p.manager_id:
                 p.manager_id = manager.id
@@ -149,7 +174,7 @@ class ProjectWorkflowService:
             action="CLIENT_ASSIGNED_TO_MANAGER",
             entity="client",
             entity_id=str(client.id),
-            details=f"Admin {current_user.full_name} assigned Client '{client.name}' to Manager '{manager.full_name}' ({manager.email})"
+            details=f"Admin {current_user.full_name} assigned Client '{client.name}' to Manager '{manager.full_name}'"
         )
         db.add(audit)
         db.commit()
@@ -158,6 +183,20 @@ class ProjectWorkflowService:
 
     @classmethod
     def assign_task(cls, db: Session, task_in: TaskCreate, creator_user: User) -> Task:
+        """
+        Step 3: Manager assigns sub-tasks to Team Members (Developers/Interns).
+        Enforces that task belongs to an assigned, CEO-finalized project.
+        """
+        project = db.query(Project).filter(Project.id == task_in.project_id).first()
+        if not project:
+            raise ValueError("Project not found")
+
+        if not getattr(project, 'is_finalized', False):
+            raise ValueError("Cannot assign tasks: Project is not finalized by the CEO.")
+
+        if creator_user.role.name == "manager" and project.manager_id != creator_user.id:
+            raise ValueError("Forbidden: You are not the assigned Project Manager for this project.")
+
         task = Task(
             project_id=task_in.project_id,
             milestone_id=task_in.milestone_id,
@@ -174,7 +213,6 @@ class ProjectWorkflowService:
         db.commit()
         db.refresh(task)
 
-        # Notify assigned user (employee or intern)
         if task_in.assigned_to_id:
             cls.create_notification(
                 db=db,
@@ -200,7 +238,6 @@ class ProjectWorkflowService:
         db.commit()
         db.refresh(task)
 
-        # Notify project manager or task creator for review
         reviewer_id = task.created_by_id or (task.project.manager_id if task.project else None)
         if reviewer_id:
             cls.create_notification(
@@ -230,10 +267,8 @@ class ProjectWorkflowService:
         db.commit()
         db.refresh(task)
 
-        # Recalculate project progress
         cls.update_project_progress(db, task.project_id)
 
-        # Notify assignee
         if task.assigned_to_id:
             cls.create_notification(
                 db=db,

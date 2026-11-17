@@ -32,6 +32,10 @@ class Project(Base):
     manager_id = Column(Integer, ForeignKey("users.id"), nullable=True) # Assigned Manager
     title = Column(String(200), nullable=False)
     description = Column(Text, nullable=True)
+    
+    # Track CEO Project Approval / Finalization status
+    is_finalized = Column(Boolean, default=False)
+    
     status = Column(String(50), default="in_progress") # planning, in_progress, review, completed, maintenance
     progress_percentage = Column(Integer, default=0)
     start_date = Column(DateTime, default=lambda: datetime.now(timezone.utc))

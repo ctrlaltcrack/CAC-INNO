@@ -15,7 +15,6 @@ from app.schemas.user import LoginRequest, TokenResponse, UserOut, UserCreate
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 # In-memory tracking of CEO login attempts on standard employee login portal
-# Key: client_ip (or email), Value: int count
 ceo_standard_login_attempts: dict = {}
 
 def is_ceo_account(user: User) -> bool:
@@ -23,11 +22,21 @@ def is_ceo_account(user: User) -> bool:
     if not user:
         return False
     email_clean = user.email.strip().lower()
-    if email_clean in ["ceo@cac-innovations.com", "admin@cac-innovations.com"]:
+    # Only true CEO email or executive title qualifies as CEO
+    if email_clean == "ceo@cac-innovations.com":
         return True
     if user.title and ("ceo" in user.title.lower() or "chief executive" in user.title.lower()):
         return True
     return False
+
+def require_ceo(current_user: User = Depends(get_current_user)) -> User:
+    """Strict Dependency: Restricts access exclusively to CEO. Admin is denied."""
+    if not is_ceo_account(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access Denied: Private CEO Executive authorization required."
+        )
+    return current_user
 
 @router.post("/token", response_model=dict)
 def login_for_access_token(
@@ -70,54 +79,51 @@ def login_json(
     user_is_ceo = is_ceo_account(user)
 
     # 1. SPECIAL CEO SECURITY POLICY
-    # If logging in from the standard portal (/login) with CEO credentials:
+    # Block CEO credentials on standard /login portal with alerts
     if user_is_ceo and not credentials.is_ceo_portal:
         current_attempts = ceo_standard_login_attempts.get(client_ip, 0) + 1
         ceo_standard_login_attempts[client_ip] = current_attempts
 
         if current_attempts == 1:
-            # 1st attempt: Warning
             audit = AuditLog(
                 user_id=user.id,
                 user_email=user.email,
                 action="CEO_LOGIN_WARNING",
                 ip_address=client_ip,
-                details="CEO credentials detected on standard login portal (/login). Warning issued: Executive leadership must log in via /ceo."
+                details="CEO credentials entered on standard portal (/login). Warning issued."
             )
             db.add(audit)
             db.commit()
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="WARNING: Executive CEO credentials detected on the standard employee login portal. For security and governance protocols, Executive Leadership must log in via the dedicated Executive CEO Portal at /ceo. (Attempt 1 of 2 recorded - Warning issued)."
+                detail="WARNING: CEO credentials detected on standard employee login portal. Executive Leadership must log in via /ceo."
             )
         else:
-            # 2nd attempt or more: Security Alert
             audit = AuditLog(
                 user_id=user.id,
                 user_email=user.email,
                 action="CEO_SECURITY_ALERT_LOCKED",
                 ip_address=client_ip,
-                details="SECURITY ALERT: Second attempt using CEO credentials on standard portal (/login). Standard portal access locked. Redirecting to /ceo."
+                details="SECURITY ALERT: Repeated attempt using CEO credentials on standard portal. Portal locked."
             )
             db.add(audit)
             db.commit()
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="SECURITY ALERT: Executive CEO credentials have been entered on the standard employee portal twice! An executive security alert has been dispatched and logged in the Security Audit Trail. Standard portal access is locked for this role. You MUST use the dedicated Executive Portal at /ceo."
+                detail="SECURITY ALERT: Executive credentials entered on standard portal twice. Redirecting to /ceo."
             )
 
     # 2. RESTRICT CEO PORTAL (/ceo) TO EXECUTIVES ONLY
     if credentials.is_ceo_portal and not user_is_ceo:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access Denied: The Executive CEO Portal is restricted to Chief Executive Officers only. Staff members must log in via the standard portal at /login."
+            detail="Access Denied: The Executive CEO Portal is restricted to Chief Executive Officers only."
         )
 
-    # If CEO logged in successfully via /ceo, clear attempt counter
     if user_is_ceo and credentials.is_ceo_portal:
         ceo_standard_login_attempts.pop(client_ip, None)
 
-    # 3. ROLE TYPE VALIDATION (When logging in through standard portal)
+    # 3. ROLE TYPE VALIDATION
     if credentials.login_type and not credentials.is_ceo_portal:
         user_role_name = user.role.name if user.role else "client"
         allowed = False
@@ -127,50 +133,32 @@ def login_json(
             allowed = True
 
         if not allowed:
-            role_display = {
-                "super_admin": "Super Admin / Director",
-                "admin": "Admin / Business Development",
-                "manager": "Project Manager",
-                "employee": "Developer",
-                "intern": "Intern",
-                "client": "Client Stakeholder"
-            }.get(user_role_name, user_role_name)
-
-            selected_display = {
-                "admin": "Admin / Business Development",
-                "manager": "Project Manager",
-                "employee": "Developer",
-                "intern": "Intern",
-                "client": "Client Stakeholder"
-            }.get(credentials.login_type, credentials.login_type)
-
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Role Type Mismatch: Your account is registered as '{role_display}', but you selected '{selected_display}'. Please select the matching role type."
+                detail="Role Type Mismatch: Please select your assigned role type."
             )
 
     access_token = create_access_token(
         data={"sub": str(user.id), "email": user.email, "role": user.role.name if user.role else "client"}
     )
-    
-    # Set HTTP-only session cookie for smooth browser experience
+
     response.set_cookie(
         key="access_token",
         value=f"Bearer {access_token}",
         httponly=True,
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         samesite="lax",
-        secure=False # set to True when using HTTPS in production
+        secure=False
     )
 
-    # Audit log
+    # Private Audit Log: Records user authentication invisibly for CEO view
     audit_action = "CEO_EXECUTIVE_LOGIN" if (user_is_ceo and credentials.is_ceo_portal) else "USER_LOGIN"
     audit = AuditLog(
         user_id=user.id,
         user_email=user.email,
         action=audit_action,
         ip_address=client_ip,
-        details=f"User {user.email} authenticated successfully as {user.role.name if user.role else 'user'} via {'CEO Portal (/ceo)' if credentials.is_ceo_portal else 'Standard Portal (/login)'}"
+        details=f"User {user.email} authenticated as {user.role.name if user.role else 'user'} via {'CEO Portal (/ceo)' if credentials.is_ceo_portal else 'Standard Portal (/login)'}"
     )
     db.add(audit)
     db.commit()
@@ -180,6 +168,21 @@ def login_json(
         token_type="bearer",
         user=user
     )
+
+# -------------------------------------------------------------------------
+# PRIVATE CEO AUDIT LOG STREAM (EXCLUSIVELY FOR CEO - HIDDEN FROM ADMINS)
+# -------------------------------------------------------------------------
+@router.get("/ceo/audit-logs")
+def get_private_ceo_audit_logs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_ceo)
+):
+    """
+    Private Endpoint: Allows ONLY the CEO to view system user activity and login logs.
+    Admins calling this endpoint receive a 403 Forbidden error.
+    """
+    logs = db.query(AuditLog).order_by(AuditLog.id.desc()).limit(200).all()
+    return logs
 
 @router.post("/logout")
 def logout(response: Response):
@@ -205,7 +208,6 @@ def create_employee_credentials(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    """Admin endpoint: Create employee credentials (Manager, Dev, Intern, BD, Client)"""
     email = user_in.email.strip().lower()
     existing = db.query(User).filter(User.email == email).first()
     if existing:
@@ -218,10 +220,9 @@ def create_employee_credentials(
     if not role:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Role '{user_in.role_name}' does not exist. Available: super_admin, admin, manager, employee, intern, client."
+            detail=f"Role '{user_in.role_name}' does not exist."
         )
 
-    # Only super_admin can create other super_admins
     if user_in.role_name == "super_admin" and current_user.role.name != "super_admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -249,7 +250,6 @@ def create_employee_credentials(
     db.commit()
     db.refresh(new_user)
 
-    # Audit log
     audit = AuditLog(
         user_id=current_user.id,
         user_email=current_user.email,
@@ -269,7 +269,6 @@ def delete_employee_account(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    """Admin endpoint: Remove or deactivate an employee account"""
     if current_user.id == user_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -287,7 +286,6 @@ def delete_employee_account(
     db.delete(user)
     db.commit()
 
-    # Audit log
     audit = AuditLog(
         user_id=current_user.id,
         user_email=current_user.email,

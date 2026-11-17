@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.core.permissions import get_current_user, require_admin, require_manager, require_employee
+from app.routers.auth import require_ceo
 from app.models.client_project import Project, Milestone, Task, SupportTicket, Client, Notification, Invoice
 from app.models.user import User
 from app.schemas.client_project import (
@@ -42,6 +43,28 @@ def create_project(
     db.commit()
     db.refresh(project)
     return project
+
+# -------------------------------------------------------------------------
+# CEO PROJECT FINALIZATION ENDPOINT (GATEKEEPER)
+# -------------------------------------------------------------------------
+@router.post("/{project_id}/finalize")
+def finalize_project_by_ceo(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_ceo)
+):
+    """
+    Exclusive CEO Endpoint: Marks a project as finalized (is_finalized = True).
+    Admins can only assign managers to projects after this executive sign-off.
+    """
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    project.is_finalized = True
+    db.commit()
+    db.refresh(project)
+    return {"success": True, "message": f"Project '{project.title}' successfully finalized by CEO!"}
 
 @router.post("/clients/{client_id}/assign-manager", response_model=ClientOut)
 def assign_client_manager_endpoint(
@@ -117,7 +140,8 @@ def create_project_direct(
         target_delivery_date=req.target_delivery_date,
         repo_url=req.repo_url,
         status="in_progress",
-        progress_percentage=0
+        progress_percentage=0,
+        is_finalized=False  # Explicitly requires CEO sign-off before assignment validation
     )
     db.add(project)
     db.commit()

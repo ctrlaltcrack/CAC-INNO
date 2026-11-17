@@ -66,7 +66,7 @@
           <span class="badge badge-purple">{{ user.title or 'Chief Executive Officer' }}</span>
         </div>
         <h1 style="font-size: 2.2rem; color: #fff; margin-top: 0.35rem;">
-          Executive Dashboard: <span style="background: linear-gradient(135deg, #a78bfa, #fbbf24); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">{{ user.full_name }}</span>
+          Executive Dashboard: <span style="color: #fbbf24; font-weight: 800;">{{ user.full_name }}</span>
         </h1>
         <p style="color: var(--text-muted); font-size: 0.95rem;">
           High-level operational metrics, firm-wide role orchestration, and security threat intelligence.
@@ -105,6 +105,66 @@
         <div style="font-size: 0.75rem; text-transform: uppercase; color: #34d399; font-weight: 700;">AI Engine Latency</div>
         <div style="font-size: 1.8rem; font-weight: 800; color: #10b981; margin: 0.35rem 0;">&lt; 32ms</div>
         <div style="font-size: 0.75rem; color: #34d399;">99.98% System Uptime (Operational)</div>
+      </div>
+    </div>
+
+    <!-- Executive Project Finalization Gateway -->
+    <div class="card" style="margin-bottom: 2.5rem; border-color: rgba(245, 158, 11, 0.4);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <h3 style="font-size: 1.3rem; color: #fff;">Executive Project Finalization Gateway</h3>
+            <span class="badge badge-amber">{{ projects|length }} Projects</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.85rem;">
+            Review and sign off on initialized projects (e.g. Project Alpha) so administrators can assign project managers.
+          </p>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Project Title</th>
+              <th>Client Organization</th>
+              <th>Budget</th>
+              <th>Finalization Status</th>
+              <th>Executive Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in projects %}
+            <tr>
+              <td style="font-weight: 700; color: #fff;">{{ p.title }}</td>
+              <td><span class="badge badge-purple">{{ p.client.name if p.client else 'Direct' }}</span></td>
+              <td style="color: #34d399; font-weight: 700;">{{ p.budget or '$35,000' }}</td>
+              <td>
+                {% if p.is_finalized %}
+                  <span class="badge badge-green">✓ Finalized</span>
+                {% else %}
+                  <span class="badge badge-amber">⏳ Pending CEO Sign-off</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if not p.is_finalized %}
+                  <button class="btn btn-primary btn-sm" style="background: #f59e0b; border-color: #fbbf24; color: #000;" data-id="{{ p.id }}" onclick="finalizeProject(this)">
+                    Finalize Project &rarr;
+                  </button>
+                {% else %}
+                  <span style="font-size: 0.78rem; color: var(--text-muted); font-style: italic;">Unlocked for Assignment</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">
+                No active projects found. Initialize a project via the Admin panel first.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </div>
 
@@ -148,7 +208,7 @@
       </div>
     </div>
 
-    <!-- Security & Anomaly Telemetry (Displays warnings and alerts from standard portal) -->
+    <!-- Security & Anomaly Telemetry -->
     <div class="card" style="border-color: rgba(239, 68, 68, 0.4);">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
         <div>

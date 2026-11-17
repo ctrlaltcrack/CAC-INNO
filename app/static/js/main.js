@@ -103,6 +103,101 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // CEO Login Form Handler (Executive Gateway Authorization)
+  const ceoLoginForm = document.getElementById("cac-ceo-login-form");
+  if (ceoLoginForm) {
+    ceoLoginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("ceoSubmitBtn");
+      btn.disabled = true;
+      btn.innerText = "Authorizing Executive Session...";
+
+      const email = document.getElementById("ceoEmail").value.trim();
+      const password = document.getElementById("ceoPassword").value;
+
+      try {
+        const res = await fetch("/api/v1/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email,
+            password,
+            is_ceo_portal: true
+          })
+        });
+
+        const data = await res.json();
+
+        if (res.ok) {
+          showToast("Executive session authorized! Loading Executive Command Center...");
+          setTimeout(() => {
+            window.location.reload();
+          }, 600);
+        } else {
+          showToast(data.detail || "Executive authorization failed", "error");
+          btn.disabled = false;
+          btn.innerText = "Authorize Executive Session →";
+        }
+      } catch(err) {
+        showToast("Network error during authorization", "error");
+        btn.disabled = false;
+        btn.innerText = "Authorize Executive Session →";
+      }
+    });
+  }
+
+  // Admin Portal: Toggle skills container when creating a developer/employee account
+  const systemRoleSelect = document.getElementById("systemRole") || document.getElementById("roleName");
+  const skillsContainer = document.getElementById("skillsContainer");
+  if (systemRoleSelect && skillsContainer) {
+    systemRoleSelect.addEventListener("change", (e) => {
+      if (e.target.value === "employee" || e.target.value === "developer") {
+        skillsContainer.style.display = "block";
+      } else {
+        skillsContainer.style.display = "none";
+      }
+    });
+  }
+
+  // CEO Project Finalization Handler (Reads data-id attribute from button element)
+  window.finalizeProject = async (buttonEl) => {
+    const projectId = buttonEl.getAttribute("data-id");
+    try {
+      const res = await fetch(`/api/v1/projects/${projectId}/finalize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" }
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast(data.message || "Project finalized successfully!", "success");
+        setTimeout(() => window.location.reload(), 1000);
+      } else {
+        showToast(data.detail || "Failed to finalize project", "error");
+      }
+    } catch (err) {
+      showToast("Network error while finalizing project", "error");
+    }
+  };
+
+  // Admin Project Manager Assignment Handler (Enforces CEO Finalization Check)
+  window.assignProjectToManager = async (clientId, managerId) => {
+    try {
+      const res = await fetch(`/api/v1/projects/assign-manager?client_id=${clientId}&manager_id=${managerId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" }
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast("Manager assigned successfully!", "success");
+        setTimeout(() => window.location.reload(), 1000);
+      } else {
+        showToast(data.detail || "Assignment blocked: Project requires CEO finalization.", "error");
+      }
+    } catch (err) {
+      showToast("Network error during assignment", "error");
+    }
+  };
+
   // Logout handler
   window.handleLogout = async () => {
     try {
