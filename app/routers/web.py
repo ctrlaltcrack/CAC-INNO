@@ -10,7 +10,7 @@ from app.routers.auth import is_ceo_account
 from app.models.content import Service, Industry, PortfolioProject, Enquiry
 from app.models.client_project import (
     Client, Project, Milestone, Task, TaskComment,
-    Notification, Invoice, SupportTicket, ProjectDocument
+    Notification, Invoice, SupportTicket, ProjectDocument, ProjectMessage
 )
 from app.models.ai import AIAgent, KnowledgeBase, KBDocument, AIUsageLog
 from app.models.intern import InternBatch, InternTask, InternSubmission
@@ -87,6 +87,18 @@ def contact_page(request: Request, db: Session = Depends(get_db), user: User = D
         context={"user": user, "services": services, "industries": industries}
     )
 
+@router.get("/register", response_class=HTMLResponse)
+def register_client_page(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user_optional)):
+    if user and user.role:
+        return RedirectResponse(url="/portal")
+    services = db.query(Service).filter(Service.is_active == True).order_by(Service.display_order.asc()).all()
+    industries = db.query(Industry).filter(Industry.is_active == True).order_by(Industry.display_order.asc()).all()
+    return templates.TemplateResponse(
+        request=request,
+        name="register.html",
+        context={"user": user, "services": services, "industries": industries},
+    )
+
 @router.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, user: User = Depends(get_current_user_optional)):
     if user and user.role:
@@ -130,7 +142,8 @@ def ceo_portal(request: Request, db: Session = Depends(get_db), user: User = Dep
 
     enquiries = db.query(Enquiry).order_by(Enquiry.created_at.desc()).all()
     clients = db.query(Client).all()
-    projects = db.query(Project).all()
+    projects = db.query(Project).order_by(Project.id.desc()).all()
+    all_tasks = db.query(Task).order_by(Task.id.desc()).all()
     all_users = db.query(User).all()
     invoices = db.query(Invoice).all()
     audit_logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(20).all()
@@ -152,6 +165,7 @@ def ceo_portal(request: Request, db: Session = Depends(get_db), user: User = Dep
             "enquiries": enquiries,
             "clients": clients,
             "projects": projects,
+            "all_tasks": all_tasks,
             "all_users": all_users,
             "invoices": invoices,
             "total_pipeline_val": total_pipeline_val,
@@ -166,9 +180,14 @@ def admin_portal(request: Request, db: Session = Depends(get_db), user: User = D
         return RedirectResponse(url="/login?msg=Please+log+in+as+Admin")
     
     enquiries = db.query(Enquiry).order_by(Enquiry.created_at.desc()).all()
-    clients = db.query(Client).all()
-    projects = db.query(Project).all()
+    clients = db.query(Client).order_by(Client.id.desc()).all()
+    projects = db.query(Project).order_by(Project.id.desc()).all()
     managers = db.query(User).join(User.role).filter(User.role.has(name="manager")).all()
+    developers = db.query(User).join(User.role).filter(User.role.has(name="employee")).all()
+    interns = db.query(User).join(User.role).filter(User.role.has(name="intern")).all()
+    all_tasks = db.query(Task).order_by(Task.id.desc()).all()
+    team_messages = db.query(ProjectMessage).filter(ProjectMessage.channel == "team_admin").order_by(ProjectMessage.created_at.desc()).limit(40).all()
+    client_messages = db.query(ProjectMessage).filter(ProjectMessage.channel == "admin_client").order_by(ProjectMessage.created_at.desc()).limit(40).all()
     invoices = db.query(Invoice).order_by(Invoice.created_at.desc()).limit(15).all()
     agents = db.query(AIAgent).all()
     knowledge_bases = db.query(KnowledgeBase).all()
@@ -187,6 +206,11 @@ def admin_portal(request: Request, db: Session = Depends(get_db), user: User = D
             "clients": clients,
             "projects": projects,
             "managers": managers,
+            "developers": developers,
+            "interns": interns,
+            "all_tasks": all_tasks,
+            "team_messages": team_messages,
+            "client_messages": client_messages,
             "invoices": invoices,
             "agents": agents,
             "knowledge_bases": knowledge_bases,
@@ -285,7 +309,24 @@ def employee_portal(request: Request, db: Session = Depends(get_db), user: User 
         return RedirectResponse(url="/login?msg=Please+log+in+as+Developer")
     
     my_tasks = db.query(Task).filter(Task.assigned_to_id == user.id).all()
-    all_projects = db.query(Project).all()
+    all_projects = db.query(Project).order_by(Project.id.desc()).all()
+    assigned_proj_ids = {t.project_id for t in my_tasks}
+    for p in all_projects:
+        try:
+            for member in json.loads(p.assigned_team_json or "[]"):
+                if member.get("id") == user.id:
+                    assigned_proj_ids.add(p.id)
+        except Exception:
+            pass
+    my_projects = [p for p in all_projects if p.id in assigned_proj_ids] or all_projects
+    proj_ids = [p.id for p in my_projects]
+    team_messages = (
+        db.query(ProjectMessage)
+        .filter(ProjectMessage.channel == "team_admin", ProjectMessage.project_id.in_(proj_ids))
+        .order_by(ProjectMessage.created_at.asc())
+        .all()
+        if proj_ids else []
+    )
     interns = db.query(User).join(User.role).filter(User.role.has(name="intern")).all()
     notifications = db.query(Notification).filter(Notification.user_id == user.id).order_by(Notification.created_at.desc()).limit(10).all()
 
@@ -295,7 +336,8 @@ def employee_portal(request: Request, db: Session = Depends(get_db), user: User 
         context={
             "user": user,
             "my_tasks": my_tasks,
-            "projects": all_projects,
+            "projects": my_projects,
+            "team_messages": team_messages,
             "interns": interns,
             "notifications": notifications
         }
@@ -313,7 +355,15 @@ def client_portal(request: Request, db: Session = Depends(get_db), user: User = 
         tenant_id = first_client.id if first_client else None
         
     client = db.query(Client).filter(Client.id == tenant_id).first() if tenant_id else None
-    projects = db.query(Project).filter(Project.client_id == tenant_id).all() if tenant_id else []
+    projects = db.query(Project).filter(Project.client_id == tenant_id).order_by(Project.id.desc()).all() if tenant_id else []
+    proj_ids = [p.id for p in projects]
+    client_messages = (
+        db.query(ProjectMessage)
+        .filter(ProjectMessage.channel == "admin_client", ProjectMessage.project_id.in_(proj_ids))
+        .order_by(ProjectMessage.created_at.asc())
+        .all()
+        if proj_ids else []
+    )
     invoices = db.query(Invoice).filter(Invoice.client_id == tenant_id).all() if tenant_id else []
     tickets = db.query(SupportTicket).filter(SupportTicket.client_id == tenant_id).order_by(SupportTicket.created_at.desc()).all() if tenant_id else []
     kb = db.query(KnowledgeBase).filter((KnowledgeBase.tenant_id == tenant_id) | (KnowledgeBase.tenant_id == None)).all()
@@ -325,6 +375,7 @@ def client_portal(request: Request, db: Session = Depends(get_db), user: User = 
             "user": user,
             "client": client,
             "projects": projects,
+            "client_messages": client_messages,
             "invoices": invoices,
             "tickets": tickets,
             "knowledge_bases": kb
@@ -338,6 +389,24 @@ def intern_portal(request: Request, db: Session = Depends(get_db), user: User = 
         return RedirectResponse(url="/login?msg=Please+log+in+with+intern+account")
     
     my_tasks = db.query(Task).filter(Task.assigned_to_id == user.id).all()
+    all_projects = db.query(Project).order_by(Project.id.desc()).all()
+    assigned_proj_ids = {t.project_id for t in my_tasks}
+    for p in all_projects:
+        try:
+            for member in json.loads(p.assigned_team_json or "[]"):
+                if member.get("id") == user.id:
+                    assigned_proj_ids.add(p.id)
+        except Exception:
+            pass
+    my_projects = [p for p in all_projects if p.id in assigned_proj_ids] or all_projects
+    proj_ids = [p.id for p in my_projects]
+    team_messages = (
+        db.query(ProjectMessage)
+        .filter(ProjectMessage.channel == "team_admin", ProjectMessage.project_id.in_(proj_ids))
+        .order_by(ProjectMessage.created_at.asc())
+        .all()
+        if proj_ids else []
+    )
     batches = db.query(InternBatch).all()
     module_tasks = db.query(InternTask).all()
     submissions = db.query(InternSubmission).filter(InternSubmission.intern_id == user.id).all() if user.role.name == "intern" else db.query(InternSubmission).all()
@@ -349,6 +418,8 @@ def intern_portal(request: Request, db: Session = Depends(get_db), user: User = 
         context={
             "user": user,
             "my_tasks": my_tasks,
+            "my_projects": my_projects,
+            "team_messages": team_messages,
             "batches": batches,
             "tasks": module_tasks,
             "submissions": submissions,

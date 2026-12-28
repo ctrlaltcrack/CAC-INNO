@@ -17,6 +17,7 @@ def reset_database():
     cursor.execute("PRAGMA foreign_keys = OFF;")
 
     tables_to_clear = [
+        "project_messages",
         "tasks",
         "task_comments",
         "milestones",

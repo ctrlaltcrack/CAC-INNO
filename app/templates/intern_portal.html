@@ -66,14 +66,21 @@
                 </span>
               </td>
               <td>
-                <span class="badge {% if t.status in ['Approved', 'Completed'] %}badge-green{% elif t.status == 'Under Review' %}badge-amber{% else %}badge-cyan{% endif %}" style="font-size: 0.65rem;">
-                  {{ t.status }}
-                </span>
+                <div style="display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start;">
+                  <span class="badge {% if t.status in ['Approved', 'Completed'] %}badge-green{% elif t.status == 'Under Review' %}badge-amber{% else %}badge-cyan{% endif %}" style="font-size: 0.65rem;">
+                    {{ t.status }}
+                  </span>
+                  {% if t.ceo_approved %}
+                    <span class="badge badge-green" style="font-size: 0.62rem;">✓ CEO Approved</span>
+                  {% else %}
+                    <span class="badge badge-amber" style="font-size: 0.62rem;">⏳ Pending CEO Approval</span>
+                  {% endif %}
+                </div>
               </td>
               <td>
                 {% if t.pr_url %}
                 <a href="{{ t.pr_url }}" target="_blank" style="color: #22d3ee; font-size: 0.82rem; text-decoration: underline;">
-                  PR Link &rarr;
+                  GitHub Link &rarr;
                 </a>
                 {% else %}
                 <span style="font-size: 0.8rem; color: var(--text-muted);">Branch: {{ t.branch_name or 'feature' }}</span>
@@ -82,10 +89,10 @@
               <td>
                 {% if t.status not in ['Approved', 'Completed'] %}
                 <button class="btn btn-primary btn-sm" onclick="openSubmitModal({{ t.id }}, '{{ t.title }}')">
-                  Submit Work &rarr;
+                  Submit GitHub Link to Admin &rarr;
                 </button>
                 {% else %}
-                <span style="color: #34d399; font-size: 0.8rem;">✓ Approved</span>
+                <span style="color: #34d399; font-size: 0.8rem;">✓ Verified by Admin</span>
                 {% endif %}
               </td>
             </tr>
@@ -127,6 +134,48 @@
           </div>
         </form>
       </div>
+    </div>
+
+    <!-- Ask Admin for Project Updates & Clarifications -->
+    <div class="card" style="margin-bottom: 2.5rem; border-color: rgba(16, 185, 129, 0.4);">
+      <h3 style="font-size: 1.25rem; color: #fff; margin-bottom: 0.35rem;">Ask Admin for Project Updates & Clarifications</h3>
+      <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">
+        Need requirement details or clarification? Ask Admin here. If Admin doesn't have the details yet, Admin will confirm with the Client and share them back here.
+      </p>
+
+      <div style="max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem;">
+        {% for m in team_messages %}
+        <div style="background: {% if m.sender_role in ['admin', 'super_admin'] %}rgba(16, 185, 129, 0.1){% else %}rgba(139, 92, 246, 0.1){% endif %}; border: 1px solid var(--border-color); border-radius: 8px; padding: 0.7rem;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.74rem; margin-bottom: 0.25rem;">
+            <strong style="color: {% if m.sender_role in ['admin', 'super_admin'] %}#34d399{% else %}#c4b5fd{% endif %};">
+              {{ m.sender.full_name if m.sender else m.sender_role|upper }} ({{ m.sender_role|upper }}) — Project #{{ m.project_id }}
+            </strong>
+            <span style="color: var(--text-muted);">{{ m.created_at.strftime('%Y-%m-%d %H:%M') if m.created_at else '' }}</span>
+          </div>
+          <div style="font-size: 0.85rem; color: #f1f5f9;">{{ m.content }}</div>
+        </div>
+        {% else %}
+        <p style="font-size: 0.84rem; color: var(--text-muted);">No clarification threads yet.</p>
+        {% endfor %}
+      </div>
+
+      {% if my_projects %}
+      <form onsubmit="askAdminInternQuestion(event)" style="display: grid; grid-template-columns: 220px 1fr auto; gap: 0.75rem; align-items: end;">
+        <div>
+          <label class="form-label">Project</label>
+          <select id="internMsgProjId" class="form-select" required>
+            {% for p in my_projects %}
+            <option value="{{ p.id }}">{{ p.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="form-label">Question / Update Request for Admin *</label>
+          <input type="text" id="internMsgContent" class="form-control" required placeholder="Ask Admin for task specs, test data, or client requirements..." />
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm" style="height: 40px;">Ask Admin &rarr;</button>
+      </form>
+      {% endif %}
     </div>
 
     <!-- Active Tasks & Criteria -->
@@ -256,13 +305,36 @@ async function handleProjectTaskSubmit(e) {
       body: JSON.stringify({ pr_url, branch_name, submission_notes })
     });
     if (res.ok) {
-      showToast("Work submitted for manager review!");
+      showToast("GitHub link submitted & completion notification sent to Admin!");
       closeSubmitModal();
       setTimeout(() => location.reload(), 700);
     } else {
       showToast("Error submitting work", "error");
     }
   } catch(err) {
+    showToast("Network error", "error");
+  }
+}
+
+async function askAdminInternQuestion(e) {
+  e.preventDefault();
+  const projectId = document.getElementById("internMsgProjId").value;
+  const content = document.getElementById("internMsgContent").value.trim();
+  if (!content) return;
+  try {
+    const res = await fetch(`/api/v1/projects/${projectId}/messages`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel: "team_admin", content, message_type: "question" })
+    });
+    if (res.ok) {
+      showToast("Question sent to Admin!");
+      setTimeout(() => location.reload(), 600);
+    } else {
+      showToast("Failed to send message", "error");
+    }
+  } catch (err) {
     showToast("Network error", "error");
   }
 }

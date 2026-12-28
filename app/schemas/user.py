@@ -37,6 +37,15 @@ class LoginRequest(BaseModel):
     login_type: Optional[str] = None
     is_ceo_portal: bool = False
 
+class ClientSelfRegisterRequest(BaseModel):
+    full_name: str
+    company_name: str
+    email: EmailStr
+    password: str
+    industry: Optional[str] = "Technology"
+    project_title: str
+    project_description: str
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

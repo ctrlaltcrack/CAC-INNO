@@ -37,8 +37,8 @@
             <tr>
               <th>Task</th>
               <th>Priority</th>
-              <th>Status</th>
-              <th>GitHub PR / Branch</th>
+              <th>CEO & Review Status</th>
+              <th>Submitted GitHub Link</th>
               <th>Action</th>
             </tr>
           </thead>
@@ -48,6 +48,11 @@
               <td>
                 <div style="font-weight: 600; color: #fff;">{{ t.title }}</div>
                 <div style="font-size: 0.75rem; color: var(--text-muted);">{{ t.description }}</div>
+                {% if t.review_feedback %}
+                <div style="margin-top: 0.35rem; font-size: 0.73rem; color: #fbbf24; background: rgba(245, 158, 11, 0.1); padding: 0.25rem 0.5rem; border-radius: 4px;">
+                  <strong>Admin Review Feedback:</strong> {{ t.review_feedback }}
+                </div>
+                {% endif %}
               </td>
               <td>
                 <span class="badge {% if t.priority == 'Critical' %}badge-amber{% elif t.priority == 'High' %}badge-purple{% else %}badge-cyan{% endif %}" style="font-size: 0.65rem;">
@@ -55,26 +60,33 @@
                 </span>
               </td>
               <td>
-                <span class="badge {% if t.status in ['Approved', 'Completed'] %}badge-green{% elif t.status == 'Under Review' %}badge-amber{% else %}badge-cyan{% endif %}" style="font-size: 0.65rem;">
-                  {{ t.status }}
-                </span>
+                <div style="display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start;">
+                  <span class="badge {% if t.status in ['Approved', 'Completed'] %}badge-green{% elif t.status == 'Under Review' %}badge-amber{% else %}badge-cyan{% endif %}" style="font-size: 0.65rem;">
+                    {{ t.status }}
+                  </span>
+                  {% if t.ceo_approved %}
+                    <span class="badge badge-green" style="font-size: 0.62rem;">✓ CEO Approved</span>
+                  {% else %}
+                    <span class="badge badge-amber" style="font-size: 0.62rem;">⏳ Pending CEO Approval</span>
+                  {% endif %}
+                </div>
               </td>
               <td>
                 {% if t.pr_url %}
                 <a href="{{ t.pr_url }}" target="_blank" style="color: #22d3ee; font-size: 0.82rem; text-decoration: underline;">
-                  PR Link &rarr;
+                  GitHub Link &rarr;
                 </a>
                 {% else %}
-                <span style="font-size: 0.8rem; color: var(--text-muted);">Branch: {{ t.branch_name or 'feature' }}</span>
+                <span style="font-size: 0.8rem; color: var(--text-muted);">Branch: {{ t.branch_name or 'main' }}</span>
                 {% endif %}
               </td>
               <td>
                 {% if t.status not in ['Approved', 'Completed'] %}
                 <button class="btn btn-primary btn-sm" onclick="openSubmitModal({{ t.id }}, '{{ t.title }}')">
-                  Submit Work &rarr;
+                  Submit GitHub Link to Admin &rarr;
                 </button>
                 {% else %}
-                <span style="color: #34d399; font-size: 0.8rem;">✓ Approved</span>
+                <span style="color: #34d399; font-size: 0.8rem;">✓ Verified by Admin</span>
                 {% endif %}
               </td>
             </tr>
@@ -84,6 +96,48 @@
       </div>
       {% else %}
         <p style="color: var(--text-muted); font-size: 0.9rem;">No active development tasks assigned at this moment.</p>
+      {% endif %}
+    </div>
+
+    <!-- Mediated Communication: Ask Admin for Client Details & Project Clarifications -->
+    <div class="card" style="margin-bottom: 2.5rem; border-color: rgba(6, 182, 212, 0.4);">
+      <h3 style="font-size: 1.3rem; color: #fff; margin-bottom: 0.35rem;">Ask Admin for Project Updates & Clarifications</h3>
+      <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">
+        Request requirement details or send completion updates to Admin. If Admin needs client confirmation, Admin will verify with the Client and share the details back here.
+      </p>
+
+      <div style="max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem;">
+        {% for m in team_messages %}
+        <div style="background: {% if m.sender_role in ['admin', 'super_admin'] %}rgba(16, 185, 129, 0.1){% else %}rgba(139, 92, 246, 0.1){% endif %}; border: 1px solid var(--border-color); border-radius: 8px; padding: 0.7rem;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.74rem; margin-bottom: 0.25rem;">
+            <strong style="color: {% if m.sender_role in ['admin', 'super_admin'] %}#34d399{% else %}#c4b5fd{% endif %};">
+              {{ m.sender.full_name if m.sender else m.sender_role|upper }} ({{ m.sender_role|upper }}) — Project #{{ m.project_id }}
+            </strong>
+            <span style="color: var(--text-muted);">{{ m.created_at.strftime('%Y-%m-%d %H:%M') if m.created_at else '' }}</span>
+          </div>
+          <div style="font-size: 0.85rem; color: #f1f5f9;">{{ m.content }}</div>
+        </div>
+        {% else %}
+        <p style="font-size: 0.84rem; color: var(--text-muted);">No clarification threads yet. Ask Admin below whenever you need project details.</p>
+        {% endfor %}
+      </div>
+
+      {% if projects %}
+      <form onsubmit="askAdminQuestion(event)" style="display: grid; grid-template-columns: 220px 1fr auto; gap: 0.75rem; align-items: end;">
+        <div>
+          <label class="form-label">Project</label>
+          <select id="devMsgProjectId" class="form-select" required>
+            {% for p in projects %}
+            <option value="{{ p.id }}">{{ p.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="form-label">Question / Update Request for Admin *</label>
+          <input type="text" id="devMsgContent" class="form-control" required placeholder="e.g. Need sample invoice PDF format or API payload details from client..." />
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm" style="height: 40px;">Send to Admin &rarr;</button>
+      </form>
       {% endif %}
     </div>
 
@@ -210,13 +264,36 @@ async function handleWorkSubmit(e) {
       body: JSON.stringify({ pr_url, branch_name, submission_notes })
     });
     if (res.ok) {
-      showToast("Work submitted for manager review!");
+      showToast("GitHub link submitted & completion notification sent to Admin!");
       closeSubmitModal();
       setTimeout(() => location.reload(), 700);
     } else {
       showToast("Error submitting work", "error");
     }
   } catch(err) {
+    showToast("Network error", "error");
+  }
+}
+
+async function askAdminQuestion(e) {
+  e.preventDefault();
+  const projectId = document.getElementById("devMsgProjectId").value;
+  const content = document.getElementById("devMsgContent").value.trim();
+  if (!content) return;
+  try {
+    const res = await fetch(`/api/v1/projects/${projectId}/messages`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel: "team_admin", content, message_type: "question" })
+    });
+    if (res.ok) {
+      showToast("Message sent to Admin!");
+      setTimeout(() => location.reload(), 600);
+    } else {
+      showToast("Failed to send message", "error");
+    }
+  } catch (err) {
     showToast("Network error", "error");
   }
 }

@@ -1,12 +1,13 @@
+import json
 import re
 from datetime import datetime, timezone
 from typing import Optional, List
 from sqlalchemy.orm import Session
 from app.models.content import Enquiry
-from app.models.client_project import Client, Project, Milestone, Task, Notification, Invoice
-from app.models.user import User
+from app.models.client_project import Client, Project, Milestone, Task, Notification, Invoice, ProjectMessage
+from app.models.user import User, Role
 from app.models.audit import AuditLog
-from app.schemas.client_project import ConvertLeadRequest, TaskCreate, TaskSubmit, TaskReview
+from app.schemas.client_project import ConvertLeadRequest, TaskCreate, TaskSubmit, TaskReview, SubmitProjectToCeoRequest
 
 class ProjectWorkflowService:
     @staticmethod
@@ -33,6 +34,8 @@ class ProjectWorkflowService:
             raise ValueError(f"Project #{project_id} not found.")
 
         project.is_finalized = True
+        if project.status in ("pending_ceo_approval", "pending_admin_assignment", "planning"):
+            project.status = "in_progress"
         db.commit()
         db.refresh(project)
 
@@ -226,6 +229,163 @@ class ProjectWorkflowService:
         return task
 
     @classmethod
+    def submit_project_to_ceo(
+        cls,
+        db: Session,
+        project_id: int,
+        req: SubmitProjectToCeoRequest,
+        admin_user: User,
+    ) -> Project:
+        """Admin assigns Developers & Interns + Project Cost and forwards Client, Project & Team details to CEO for approval."""
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if not project:
+            raise ValueError(f"Project #{project_id} not found")
+
+        team_entries = []
+        member_ids = list(dict.fromkeys((req.developer_ids or []) + (req.intern_ids or [])))
+        for uid in member_ids:
+            member = db.query(User).filter(User.id == uid).first()
+            if not member:
+                continue
+            try:
+                skills = json.loads(member.skills_json or "[]")
+            except Exception:
+                skills = []
+            team_entries.append({
+                "id": member.id,
+                "full_name": member.full_name,
+                "email": member.email,
+                "role": member.role.name if member.role else "employee",
+                "title": member.title or ("Intern" if (member.role and member.role.name == "intern") else "Developer"),
+                "department": member.department or "Engineering",
+                "skills": skills,
+            })
+
+        project.assigned_team_json = json.dumps(team_entries)
+        project.budget = req.project_cost.strip()
+        if req.tech_stack:
+            project.tech_stack_json = json.dumps(req.tech_stack)
+        project.submitted_to_ceo = True
+        if not project.is_finalized:
+            project.status = "pending_ceo_approval"
+        db.commit()
+        db.refresh(project)
+
+        # Notify CEO
+        ceo_users = db.query(User).filter(User.email == "ceo@cac-innovations.com").all()
+        for ceo in ceo_users:
+            cls.create_notification(
+                db=db,
+                user_id=ceo.id,
+                title="Project Submitted for CEO Approval",
+                message=f"Admin submitted '{project.title}' (Client: {project.client.name if project.client else 'N/A'}, Cost: {project.budget}) with {len(team_entries)} assigned team member(s).",
+                link="/ceo",
+                n_type="ceo_approval",
+            )
+
+        db.add(AuditLog(
+            user_id=admin_user.id,
+            user_email=admin_user.email,
+            action="PROJECT_SUBMITTED_TO_CEO",
+            entity="project",
+            entity_id=str(project.id),
+            details=f"Admin submitted project '{project.title}' (Cost: {project.budget}) with {len(team_entries)} team member(s) to CEO for approval.",
+        ))
+        db.commit()
+        return project
+
+    @classmethod
+    def ceo_decide_project(
+        cls,
+        db: Session,
+        project_id: int,
+        approved: bool,
+        notes: Optional[str],
+        ceo_user: User,
+    ) -> Project:
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if not project:
+            raise ValueError(f"Project #{project_id} not found")
+
+        project.ceo_approval_notes = notes
+        if approved:
+            project.is_finalized = True
+            project.submitted_to_ceo = True
+            project.status = "in_progress"
+            action_name = "CEO_PROJECT_FINALIZED"
+            msg_text = f"CEO approved project '{project.title}'."
+        else:
+            project.is_finalized = False
+            project.submitted_to_ceo = False
+            project.status = "revision_requested"
+            action_name = "CEO_PROJECT_REVISION_REQUESTED"
+            msg_text = f"CEO requested updates on project '{project.title}': {notes or 'Please review team/scope.'}"
+
+        db.commit()
+        db.refresh(project)
+
+        # Notify Admins and Assigned Team
+        admins = db.query(User).join(User.role).filter(User.role.has(Role.name.in_(["super_admin", "admin"]))).all()
+        for adm in admins:
+            if adm.id != ceo_user.id:
+                cls.create_notification(db, adm.id, "CEO Project Decision", msg_text, "/admin", "ceo_decision")
+
+        if approved:
+            try:
+                team = json.loads(project.assigned_team_json or "[]")
+            except Exception:
+                team = []
+            for m in team:
+                if m.get("id"):
+                    cls.create_notification(
+                        db, m["id"], "Project Approved by CEO",
+                        f"You are assigned to CEO-approved project '{project.title}'.",
+                        "/portal", "project_approved",
+                    )
+
+        db.add(AuditLog(
+            user_id=ceo_user.id,
+            user_email=ceo_user.email,
+            action=action_name,
+            entity="project",
+            entity_id=str(project.id),
+            details=msg_text,
+        ))
+        db.commit()
+        return project
+
+    @classmethod
+    def ceo_approve_task(cls, db: Session, task_id: int, ceo_user: User) -> Task:
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            raise ValueError(f"Task #{task_id} not found")
+
+        task.ceo_approved = True
+        db.commit()
+        db.refresh(task)
+
+        if task.assigned_to_id:
+            cls.create_notification(
+                db=db,
+                user_id=task.assigned_to_id,
+                title="Task Approved by CEO",
+                message=f"CEO approved your assigned task '{task.title}'. You may proceed and submit your GitHub link when ready.",
+                link="/portal",
+                n_type="task_approved_ceo",
+            )
+
+        db.add(AuditLog(
+            user_id=ceo_user.id,
+            user_email=ceo_user.email,
+            action="CEO_TASK_APPROVED",
+            entity="task",
+            entity_id=str(task.id),
+            details=f"CEO approved task '{task.title}' on project #{task.project_id}",
+        ))
+        db.commit()
+        return task
+
+    @classmethod
     def submit_task_work(cls, db: Session, task_id: int, sub: TaskSubmit, submitter: User) -> Task:
         task = db.query(Task).filter(Task.id == task_id).first()
         if not task:
@@ -238,16 +398,42 @@ class ProjectWorkflowService:
         db.commit()
         db.refresh(task)
 
+        # Record task completion message to Admin in mediated team_admin channel
+        sender_role = submitter.role.name if submitter.role else "employee"
+        db.add(ProjectMessage(
+            project_id=task.project_id,
+            channel="team_admin",
+            sender_id=submitter.id,
+            sender_role=sender_role,
+            message_type="task_completed",
+            content=f"Task Completed: '{task.title}'. Submitted GitHub link: {sub.pr_url} — Notes: {sub.submission_notes}",
+        ))
+        db.commit()
+
+        notified_ids = set()
         reviewer_id = task.created_by_id or (task.project.manager_id if task.project else None)
         if reviewer_id:
+            notified_ids.add(reviewer_id)
             cls.create_notification(
                 db=db,
                 user_id=reviewer_id,
-                title="Task Ready for Review",
-                message=f"{submitter.full_name} submitted work for task '{task.title}' with PR: {sub.pr_url}",
-                link=f"/manager#task-{task.id}",
-                n_type="task_submitted"
+                title="Task Completed & GitHub Link Submitted",
+                message=f"{submitter.full_name} completed '{task.title}' and submitted GitHub link: {sub.pr_url}",
+                link=f"/admin#task-{task.id}",
+                n_type="task_submitted",
             )
+
+        admins = db.query(User).join(User.role).filter(User.role.has(Role.name.in_(["super_admin", "admin"]))).all()
+        for adm in admins:
+            if adm.id not in notified_ids and adm.email != "ceo@cac-innovations.com":
+                cls.create_notification(
+                    db=db,
+                    user_id=adm.id,
+                    title="Task Completed & GitHub Link Submitted",
+                    message=f"{submitter.full_name} completed '{task.title}' and submitted GitHub link for Admin verification.",
+                    link="/admin",
+                    n_type="task_submitted",
+                )
 
         return task
 
@@ -261,6 +447,8 @@ class ProjectWorkflowService:
         if review.status.lower() in ["approved", "completed"]:
             task.status = "Approved"
             task.approved_by_id = reviewer.id
+            if task.pr_url and task.project and not task.project.repo_url:
+                task.project.repo_url = task.pr_url
         else:
             task.status = "Changes Requested"
 

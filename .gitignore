@@ -9,5 +9,6 @@
 .env
 *.local.md
 LOCAL_CREDENTIALS.md
+storage/payments/
 .venv/
 venv/

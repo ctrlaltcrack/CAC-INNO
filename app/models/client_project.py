@@ -35,8 +35,21 @@ class Project(Base):
     
     # Track CEO Project Approval / Finalization status
     is_finalized = Column(Boolean, default=False)
+    submitted_to_ceo = Column(Boolean, default=False)
+    ceo_approval_notes = Column(Text, nullable=True)
+    assigned_team_json = Column(Text, default="[]")
+
+    # Client delivery acceptance, payment screenshot verification & gated GitHub link release
+    client_update_summary = Column(Text, nullable=True)
+    client_accepted = Column(Boolean, default=False)
+    client_acceptance_note = Column(Text, nullable=True)
+    payment_status = Column(String(40), default="unpaid")  # unpaid, payment_requested, screenshot_uploaded, approved, rejected
+    payment_screenshot_url = Column(String(255), nullable=True)
+    payment_reference = Column(String(150), nullable=True)
+    payment_admin_note = Column(String(255), nullable=True)
+    github_link_released = Column(Boolean, default=False)
     
-    status = Column(String(50), default="in_progress") # planning, in_progress, review, completed, maintenance
+    status = Column(String(50), default="in_progress") # pending_admin_assignment, pending_ceo_approval, in_progress, awaiting_client_acceptance, completed
     progress_percentage = Column(Integer, default=0)
     start_date = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     target_delivery_date = Column(DateTime, nullable=True)
@@ -51,6 +64,7 @@ class Project(Base):
     tasks = relationship("Task", back_populates="project", cascade="all, delete-orphan")
     documents = relationship("ProjectDocument", back_populates="project", cascade="all, delete-orphan")
     invoices = relationship("Invoice", back_populates="project")
+    messages = relationship("ProjectMessage", back_populates="project", cascade="all, delete-orphan")
 
 class Milestone(Base):
     __tablename__ = "milestones"
@@ -84,6 +98,7 @@ class Task(Base):
     
     # Status: Backlog, Assigned, In Progress, Under Review, Changes Requested, Approved, Completed
     status = Column(String(30), default="Assigned")
+    ceo_approved = Column(Boolean, default=False)
     due_date = Column(DateTime, nullable=True)
     
     # GitHub & Development Tracking
@@ -183,3 +198,26 @@ class SupportTicket(Base):
     client = relationship("Client", back_populates="tickets")
     user = relationship("User", foreign_keys=[user_id], back_populates="support_tickets")
     assigned_employee = relationship("User", foreign_keys=[assigned_employee_id])
+
+
+class ProjectMessage(Base):
+    """Mediated two-channel communication hub:
+    - channel='team_admin': strictly between Developers/Interns and Admin
+    - channel='admin_client': strictly between Admin and Client
+    """
+    __tablename__ = "project_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
+    channel = Column(String(30), nullable=False, default="team_admin")  # team_admin | admin_client
+    sender_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    sender_role = Column(String(30), nullable=False)
+    recipient_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    message_type = Column(String(40), default="question")
+    content = Column(Text, nullable=False)
+    relayed_from_id = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    project = relationship("Project", back_populates="messages")
+    sender = relationship("User", foreign_keys=[sender_id])
+    recipient = relationship("User", foreign_keys=[recipient_id])

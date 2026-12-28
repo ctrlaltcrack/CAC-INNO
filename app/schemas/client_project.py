@@ -65,6 +65,7 @@ class TaskReview(BaseModel):
 
 class TaskOut(TaskBase):
     id: int
+    ceo_approved: Optional[bool] = False
     created_by_id: Optional[int] = None
     approved_by_id: Optional[int] = None
     branch_name: Optional[str] = None
@@ -102,10 +103,75 @@ class DirectProjectCreate(BaseModel):
 
 class ProjectOut(ProjectBase):
     id: int
+    is_finalized: Optional[bool] = False
+    submitted_to_ceo: Optional[bool] = False
+    ceo_approval_notes: Optional[str] = None
+    assigned_team_json: Optional[str] = "[]"
+    client_update_summary: Optional[str] = None
+    client_accepted: Optional[bool] = False
+    client_acceptance_note: Optional[str] = None
+    payment_status: Optional[str] = "unpaid"
+    payment_screenshot_url: Optional[str] = None
+    payment_reference: Optional[str] = None
+    payment_admin_note: Optional[str] = None
+    github_link_released: Optional[bool] = False
     milestones: List[MilestoneOut] = []
     tasks: List[TaskOut] = []
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
+
+class ClientNewProjectRequest(BaseModel):
+    title: str
+    description: str
+
+class SubmitProjectToCeoRequest(BaseModel):
+    developer_ids: List[int] = []
+    intern_ids: List[int] = []
+    project_cost: str
+    tech_stack: Optional[List[str]] = None
+    admin_notes: Optional[str] = None
+
+class CeoProjectDecisionRequest(BaseModel):
+    approved: bool = True
+    notes: Optional[str] = None
+
+class ProjectMessageCreate(BaseModel):
+    channel: str  # "team_admin" or "admin_client"
+    content: str
+    message_type: Optional[str] = "question"
+    recipient_id: Optional[int] = None
+    relayed_from_id: Optional[int] = None
+
+class ProjectMessageOut(BaseModel):
+    id: int
+    project_id: int
+    channel: str
+    sender_id: int
+    sender_name: Optional[str] = None
+    sender_role: str
+    recipient_id: Optional[int] = None
+    message_type: str
+    content: str
+    relayed_from_id: Optional[int] = None
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+class AdminClientUpdateRequest(BaseModel):
+    project_cost: str
+    update_summary: str
+    deliverable_github_url: Optional[str] = None
+
+class ClientAcceptWorkRequest(BaseModel):
+    acceptance_note: Optional[str] = "Approved and accepted."
+
+class AdminRequestPaymentRequest(BaseModel):
+    project_cost: Optional[str] = None
+    payment_instructions: Optional[str] = None
+
+class AdminVerifyPaymentRequest(BaseModel):
+    approved: bool = True
+    github_url: Optional[str] = None
+    admin_note: Optional[str] = None
 
 class ConvertLeadRequest(BaseModel):
     lead_id: int

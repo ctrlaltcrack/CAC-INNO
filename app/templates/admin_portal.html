@@ -46,6 +46,349 @@
       </div>
     </div>
 
+    <!-- Shareable Client Self-Registration Link & Quick Team Provisioning Bar -->
+    <div class="card" style="margin-bottom: 2rem; border-color: rgba(16, 185, 129, 0.45); background: linear-gradient(135deg, rgba(6, 78, 59, 0.22), rgba(15, 23, 42, 0.85));">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <div>
+          <span class="badge badge-green" style="margin-bottom: 0.35rem;">Shareable Client Self-Registration Link</span>
+          <h3 style="font-size: 1.15rem; color: #fff;">Share Registration Link With Clients (`/register`)</h3>
+          <p style="font-size: 0.83rem; color: var(--text-muted); margin: 0;">
+            Clients self-register and submit their project via this link. Developers and Interns are added exclusively by Admin.
+          </p>
+        </div>
+        <div style="display: flex; gap: 0.55rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-cyan btn-sm" onclick="copyClientRegisterLink()">
+            🔗 Copy Client Registration Link
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openQuickRoleModal('employee')">
+            + Add Developer (Technology)
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" style="border-color: #34d399; color: #6ee7b7;" onclick="openQuickRoleModal('intern')">
+            + Add Intern (Technology)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- UNIFIED PROJECT FLOW: TEAM -> CEO APPROVAL -> PAYMENT SCREENSHOT -> GITHUB -->
+    <!-- ========================================================================= -->
+    <div class="card" id="workflowProjects" style="margin-bottom: 2.5rem; border-color: rgba(245, 158, 11, 0.45);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <h3 style="font-size: 1.35rem; color: #fff;">End-to-End Project Lifecycle, CEO Approval & Payment Gate</h3>
+            <span class="badge badge-amber">{{ projects|length }} Projects</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.85rem;">
+            1) Assign Developers & Interns + Project Cost &rarr; 2) Send to CEO for Approval &rarr; 3) Verify Dev GitHub Link & Update Client &rarr; 4) Confirm Acceptance & Approve Payment Screenshot to Release GitHub Link.
+          </p>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Client & Project</th>
+              <th>Assigned Devs & Interns</th>
+              <th>Cost (INR) & CEO Gate</th>
+              <th>Client Acceptance & Payment</th>
+              <th>Admin Workflow Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in projects %}
+            <tr>
+              <td>
+                <div style="font-weight: 700; color: #fff;">{{ p.title }}</div>
+                <div style="font-size: 0.78rem; color: #22d3ee;">Client: {{ p.client.name if p.client else 'Direct' }}</div>
+                <div style="font-size: 0.73rem; color: var(--text-muted); max-width: 240px;">{{ p.description or '' }}</div>
+              </td>
+              <td>
+                {% set team = p.assigned_team_json|from_json %}
+                {% if team %}
+                  <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    {% for m in team %}
+                    <span class="badge {% if m.role == 'intern' %}badge-green{% else %}badge-cyan{% endif %}" style="font-size: 0.63rem;">
+                      {% if m.role == 'intern' %}🎓{% else %}💻{% endif %} {{ m.full_name }} {% if m.skills %}[{{ m.skills|join(', ') }}]{% endif %}
+                    </span>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <span style="font-size: 0.76rem; color: #fca5a5;">Not assigned yet</span>
+                {% endif %}
+              </td>
+              <td>
+                <div style="font-weight: 800; color: #34d399; margin-bottom: 0.3rem;">{{ p.budget or 'Not Quoted' }}</div>
+                {% if p.is_finalized %}
+                  <span class="badge badge-green" style="font-size: 0.64rem;">✓ CEO Approved</span>
+                {% elif p.submitted_to_ceo %}
+                  <span class="badge badge-amber" style="font-size: 0.64rem;">📤 Waiting for CEO Approval</span>
+                {% else %}
+                  <span class="badge badge-purple" style="font-size: 0.64rem;">⏳ Assign Team & Send to CEO</span>
+                {% endif %}
+              </td>
+              <td>
+                <div style="display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start;">
+                  {% if p.client_accepted %}
+                    <span class="badge badge-green" style="font-size: 0.63rem;">✓ Client Accepted Work</span>
+                  {% elif p.client_update_summary %}
+                    <span class="badge badge-cyan" style="font-size: 0.63rem;">Update Sent — Awaiting Client</span>
+                  {% else %}
+                    <span class="badge badge-purple" style="font-size: 0.63rem;">In Engineering</span>
+                  {% endif %}
+
+                  <span class="badge {% if p.payment_status == 'approved' %}badge-green{% elif p.payment_status == 'screenshot_uploaded' %}badge-amber{% else %}badge-cyan{% endif %}" style="font-size: 0.63rem;">
+                    Payment: {{ (p.payment_status or 'unpaid')|replace('_', ' ')|upper }}
+                  </span>
+
+                  {% if p.github_link_released and p.payment_status == 'approved' %}
+                    <span style="font-size: 0.72rem; color: #34d399; font-weight: 700;">🔓 GitHub Link Shared</span>
+                  {% else %}
+                    <span style="font-size: 0.72rem; color: var(--text-muted);">🔒 GitHub Locked</span>
+                  {% endif %}
+                </div>
+              </td>
+              <td>
+                <div style="display: flex; flex-direction: column; gap: 0.35rem; min-width: 195px;">
+                  <button class="btn btn-secondary btn-sm" style="font-size: 0.73rem; border-color: #fbbf24; color: #fbbf24;" onclick="openSubmitToCeoModal({{ p.id }}, {{ p.title|tojson }}, {{ (p.budget or '₹50,000')|tojson }})">
+                    1. Assign Devs/Interns & Send to CEO
+                  </button>
+                  <button class="btn btn-secondary btn-sm" style="font-size: 0.73rem; border-color: #22d3ee; color: #22d3ee;" onclick="openAdminClientUpdateModal({{ p.id }}, {{ p.title|tojson }}, {{ (p.budget or '₹50,000')|tojson }}, {{ (p.repo_url or '')|tojson }})">
+                    2. Update Client & Mention Cost
+                  </button>
+                  {% if p.client_accepted and p.payment_status == 'unpaid' %}
+                  <button class="btn btn-primary btn-sm" style="font-size: 0.73rem;" onclick="adminRequestPayment({{ p.id }}, {{ (p.budget or '₹50,000')|tojson }})">
+                    3. Confirm & Request Payment
+                  </button>
+                  {% endif %}
+                  {% if p.payment_screenshot_url or p.payment_status in ['screenshot_uploaded', 'payment_requested', 'approved'] %}
+                  <button class="btn btn-primary btn-sm" style="font-size: 0.73rem; background: #059669; border-color: #10b981;" onclick="openVerifyPaymentModal({{ p.id }}, {{ p.title|tojson }}, {{ (p.payment_screenshot_url or '')|tojson }}, {{ (p.payment_reference or '')|tojson }}, {{ (p.repo_url or '')|tojson }})">
+                    4. Review Screenshot & Release GitHub
+                  </button>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">
+                No projects yet. Share the `/register` link with a client to start the onboarding & CEO approval flow.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- ADMIN TASK ASSIGNMENT TO DEVELOPERS/INTERNS & GITHUB SUBMISSION REVIEW    -->
+    <!-- ========================================================================= -->
+    <div class="grid-2" style="margin-bottom: 2.5rem; align-items: start;">
+      <!-- Assign Task to Developer or Intern -->
+      <div class="card" style="border-color: rgba(6, 182, 212, 0.4);">
+        <h3 style="font-size: 1.25rem; color: #fff; margin-bottom: 0.35rem;">Assign Task to Developer / Intern</h3>
+        <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">
+          Assign tasks on CEO-approved projects. Tasks also appear in the CEO Task Approval Queue on `/ceo`.
+        </p>
+        <form onsubmit="handleAdminAssignTask(event)">
+          <div class="form-group">
+            <label class="form-label">CEO-Approved Project *</label>
+            <select id="admTaskProjectId" class="form-select" required>
+              <option value="">-- Select Approved Project --</option>
+              {% for p in projects %}
+              <option value="{{ p.id }}" {% if not p.is_finalized %}disabled{% endif %}>
+                {{ p.title }} ({{ p.client.name if p.client else 'Direct' }}) {% if not p.is_finalized %}[Needs CEO Approval First]{% endif %}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Assign To Developer or Intern *</label>
+            <select id="admTaskAssigneeId" class="form-select" required>
+              <option value="">-- Select Developer or Intern --</option>
+              <optgroup label="💻 Developers">
+                {% for d in developers %}
+                <option value="{{ d.id }}">💻 {{ d.full_name }} — {{ d.title or 'Developer' }} {% if d.skills_json and d.skills_json != '[]' %}[{{ d.skills_json|from_json|join(', ') }}]{% endif %}</option>
+                {% endfor %}
+              </optgroup>
+              <optgroup label="🎓 Interns">
+                {% for i in interns %}
+                <option value="{{ i.id }}">🎓 {{ i.full_name }} — {{ i.title or 'Intern' }} {% if i.skills_json and i.skills_json != '[]' %}[{{ i.skills_json|from_json|join(', ') }}]{% endif %}</option>
+                {% endfor %}
+              </optgroup>
+            </select>
+          </div>
+          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 0.75rem;">
+            <div class="form-group">
+              <label class="form-label">Task Title *</label>
+              <input type="text" id="admTaskTitle" class="form-control" required placeholder="e.g. Build RAG PDF extractor & API" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Priority</label>
+              <select id="admTaskPriority" class="form-select">
+                <option value="High">High</option>
+                <option value="Critical">Critical</option>
+                <option value="Medium" selected>Medium</option>
+                <option value="Low">Low</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Task Instructions & Acceptance Criteria *</label>
+            <textarea id="admTaskDesc" class="form-control" required style="min-height: 75px;" placeholder="Specify deliverables, tech stack requirements, and GitHub submission expectations..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm" style="width: 100%;">
+            Assign Task to Developer / Intern &rarr;
+          </button>
+        </form>
+      </div>
+
+      <!-- Review Developer & Intern GitHub Link Submissions -->
+      <div class="card" style="border-color: rgba(139, 92, 246, 0.4);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+          <h3 style="font-size: 1.25rem; color: #fff;">Verify Developer & Intern GitHub Submissions</h3>
+          <span class="badge badge-purple">{{ all_tasks|length }} Tasks</span>
+        </div>
+        <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">
+          Inspect submitted GitHub links, verify everything is perfect, and approve before updating the Client.
+        </p>
+
+        <div style="max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem;">
+          {% for t in all_tasks %}
+          <div style="background: rgba(255,255,255,0.025); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.85rem;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
+              <div>
+                <strong style="color: #fff; font-size: 0.92rem;">{{ t.title }}</strong>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">
+                  Project: {{ t.project.title if t.project else 'N/A' }} • Assignee: <span style="color: #22d3ee;">{{ t.assigned_to.full_name if t.assigned_to else 'Unassigned' }}</span>
+                </div>
+              </div>
+              <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
+                <span class="badge {% if t.status == 'Approved' %}badge-green{% elif t.status == 'Under Review' %}badge-amber{% else %}badge-cyan{% endif %}" style="font-size: 0.62rem;">{{ t.status }}</span>
+                {% if t.ceo_approved %}
+                  <span class="badge badge-green" style="font-size: 0.62rem;">CEO ✓</span>
+                {% else %}
+                  <span class="badge badge-purple" style="font-size: 0.62rem;">CEO Pending</span>
+                {% endif %}
+              </div>
+            </div>
+
+            {% if t.pr_url %}
+            <div style="margin-top: 0.5rem; font-size: 0.82rem;">
+              🔗 <a href="{{ t.pr_url }}" target="_blank" style="color: #a78bfa; text-decoration: underline; font-weight: 600;">Inspect Submitted GitHub Link &rarr;</a>
+              {% if t.submission_notes %}
+              <div style="font-size: 0.78rem; color: #cbd5e1; margin-top: 0.25rem;">Notes: {{ t.submission_notes }}</div>
+              {% endif %}
+            </div>
+            {% endif %}
+
+            {% if t.status == 'Under Review' or (t.pr_url and t.status != 'Approved') %}
+            <div style="display: flex; gap: 0.5rem; margin-top: 0.65rem;">
+              <button class="btn btn-primary btn-sm" style="font-size: 0.74rem;" onclick="adminReviewTask({{ t.id }}, 'Approved')">
+                ✓ Verify & Approve GitHub Link
+              </button>
+              <button class="btn btn-secondary btn-sm" style="font-size: 0.74rem; color: #fca5a5; border-color: rgba(239,68,68,0.4);" onclick="adminReviewTask({{ t.id }}, 'Changes Requested')">
+                Request Changes
+              </button>
+            </div>
+            {% endif %}
+          </div>
+          {% else %}
+          <p style="font-size: 0.85rem; color: var(--text-muted);">No tasks assigned yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MEDIATED RELAY HUB: DEV/INTERN <-> ADMIN <-> CLIENT                       -->
+    <!-- ========================================================================= -->
+    <div class="card" style="margin-bottom: 2.5rem; border-color: rgba(6, 182, 212, 0.45);">
+      <h3 style="font-size: 1.3rem; color: #fff; margin-bottom: 0.35rem;">Mediated Relay Hub: Developers/Interns &harr; Admin &harr; Client</h3>
+      <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1.25rem;">
+        Developers and Interns ask Admin for updates. Reply directly if you have the details, or click <strong>Ask Client &rarr;</strong> to confirm with the Client and then <strong>Share with Dev/Intern &rarr;</strong>.
+      </p>
+
+      <div class="grid-2" style="align-items: start;">
+        <!-- Left: Team <-> Admin -->
+        <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); border-radius: 10px; padding: 1rem;">
+          <h4 style="font-size: 1.05rem; color: #c4b5fd; margin-bottom: 0.75rem;">💻 Developers & Interns &harr; Admin</h4>
+          <div style="max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.85rem;">
+            {% for m in team_messages %}
+            <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.65rem;">
+              <div style="display: flex; justify-content: space-between; font-size: 0.73rem; margin-bottom: 0.25rem;">
+                <strong style="color: #22d3ee;">{{ m.sender.full_name if m.sender else m.sender_role|upper }} ({{ m.sender_role|upper }}) • Project #{{ m.project_id }}</strong>
+                <span style="color: var(--text-muted);">{{ m.created_at.strftime('%m-%d %H:%M') if m.created_at else '' }}</span>
+              </div>
+              <div style="font-size: 0.83rem; color: #f1f5f9; margin-bottom: 0.4rem;">{{ m.content }}</div>
+              {% if m.sender_role in ['employee', 'intern'] %}
+              <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.7rem; padding: 0.2rem 0.55rem; color: #fbbf24; border-color: rgba(245,158,11,0.4);" onclick="relayMessage({{ m.project_id }}, 'admin_client', {{ m.content|tojson }}, {{ m.id }})">
+                Ask Client to Confirm &rarr;
+              </button>
+              {% endif %}
+            </div>
+            {% else %}
+            <p style="font-size: 0.82rem; color: var(--text-muted);">No Developer/Intern messages yet.</p>
+            {% endfor %}
+          </div>
+
+          {% if projects %}
+          <form onsubmit="adminSendChannelMessage(event, 'team_admin')">
+            <div style="display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 0.5rem;">
+              <select id="admTeamProjId" class="form-select" style="font-size: 0.8rem;">
+                {% for p in projects %}
+                <option value="{{ p.id }}">#{{ p.id }} {{ p.title }}</option>
+                {% endfor %}
+              </select>
+              <input type="text" id="admTeamMsgInput" class="form-control" required placeholder="Send details to Developer / Intern..." style="font-size: 0.8rem;" />
+              <button type="submit" class="btn btn-primary btn-sm">Reply</button>
+            </div>
+          </form>
+          {% endif %}
+        </div>
+
+        <!-- Right: Admin <-> Client -->
+        <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); border-radius: 10px; padding: 1rem;">
+          <h4 style="font-size: 1.05rem; color: #34d399; margin-bottom: 0.75rem;">🏥 Admin &harr; Client Stakeholder</h4>
+          <div style="max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.85rem;">
+            {% for m in client_messages %}
+            <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.65rem;">
+              <div style="display: flex; justify-content: space-between; font-size: 0.73rem; margin-bottom: 0.25rem;">
+                <strong style="color: #34d399;">{{ m.sender.full_name if m.sender else m.sender_role|upper }} ({{ m.sender_role|upper }}) • Project #{{ m.project_id }}</strong>
+                <span style="color: var(--text-muted);">{{ m.created_at.strftime('%m-%d %H:%M') if m.created_at else '' }}</span>
+              </div>
+              <div style="font-size: 0.83rem; color: #f1f5f9; margin-bottom: 0.4rem;">{{ m.content }}</div>
+              {% if m.sender_role == 'client' %}
+              <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.7rem; padding: 0.2rem 0.55rem; color: #22d3ee; border-color: rgba(6,182,212,0.4);" onclick="relayMessage({{ m.project_id }}, 'team_admin', {{ m.content|tojson }}, {{ m.id }})">
+                Share Details with Dev / Intern &rarr;
+              </button>
+              {% endif %}
+            </div>
+            {% else %}
+            <p style="font-size: 0.82rem; color: var(--text-muted);">No Client messages yet.</p>
+            {% endfor %}
+          </div>
+
+          {% if projects %}
+          <form onsubmit="adminSendChannelMessage(event, 'admin_client')">
+            <div style="display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 0.5rem;">
+              <select id="admClientProjId" class="form-select" style="font-size: 0.8rem;">
+                {% for p in projects %}
+                <option value="{{ p.id }}">#{{ p.id }} {{ p.title }}</option>
+                {% endfor %}
+              </select>
+              <input type="text" id="admClientMsgInput" class="form-control" required placeholder="Ask or update Client..." style="font-size: 0.8rem;" />
+              <button type="submit" class="btn btn-cyan btn-sm">Send</button>
+            </div>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
     <!-- Section: Team & Employee Credential Provisioning -->
     <div class="card" style="margin-bottom: 2.5rem; border-color: var(--border-glow);">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
@@ -847,6 +1190,118 @@
     </form>
   </div>
 </div>
+<!-- Modal: Assign Developers & Interns + Project Cost & Send to CEO -->
+<div id="submitToCeoModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
+  <div class="card" style="max-width: 560px; width: 92%; border-color: rgba(245, 158, 11, 0.5);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <div>
+        <h3 style="font-size: 1.2rem; color: #fff;" id="ceoSubModalHeading">Assign Team & Send Project to CEO</h3>
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0;">Select Developers and Interns, set Project Cost (INR), and submit for CEO Project Approval.</p>
+      </div>
+      <button onclick="document.getElementById('submitToCeoModal').style.display='none'" style="background: none; border: none; color: #94a3b8; font-size: 1.3rem; cursor: pointer;">&times;</button>
+    </div>
+    <form onsubmit="handleSubmitProjectToCeo(event)">
+      <input type="hidden" id="ceoSubProjId" />
+      <div class="form-group">
+        <label class="form-label">Project Cost Quoted to Client (INR: ₹5,000 – ₹10,00,000) *</label>
+        <input type="text" id="ceoSubCost" class="form-control" required placeholder="e.g. ₹75,000" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" style="color: #22d3ee;">Select Assigned Developers</label>
+        <div style="max-height: 115px; overflow-y: auto; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.55rem; display: flex; flex-direction: column; gap: 0.35rem;">
+          {% for d in developers %}
+          <label style="font-size: 0.82rem; color: #e2e8f0; display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
+            <input type="checkbox" name="ceoSubDev" value="{{ d.id }}" />
+            💻 <strong>{{ d.full_name }}</strong> ({{ d.title or 'Developer' }})
+            {% if d.skills_json and d.skills_json != '[]' %}<span style="color: #a78bfa; font-size: 0.74rem;">[{{ d.skills_json|from_json|join(', ') }}]</span>{% endif %}
+          </label>
+          {% else %}
+          <span style="font-size: 0.78rem; color: var(--text-muted);">No developers added yet. Click '+ Add Developer' first.</span>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" style="color: #34d399;">Select Assigned Interns (by Technology)</label>
+        <div style="max-height: 115px; overflow-y: auto; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.55rem; display: flex; flex-direction: column; gap: 0.35rem;">
+          {% for i in interns %}
+          <label style="font-size: 0.82rem; color: #e2e8f0; display: flex; align-items: center; gap: 0.45rem; cursor: pointer;">
+            <input type="checkbox" name="ceoSubIntern" value="{{ i.id }}" />
+            🎓 <strong>{{ i.full_name }}</strong> ({{ i.title or 'Intern' }})
+            {% if i.skills_json and i.skills_json != '[]' %}<span style="color: #34d399; font-size: 0.74rem;">[{{ i.skills_json|from_json|join(', ') }}]</span>{% endif %}
+          </label>
+          {% else %}
+          <span style="font-size: 0.78rem; color: var(--text-muted);">No interns added yet. Click '+ Add Intern' first.</span>
+          {% endfor %}
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width: 100%; background: linear-gradient(135deg, #7c3aed, #d97706);">
+        Send Client, Project & Team Details to CEO for Approval &rarr;
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Admin Sends Verified Completion Update & Cost to Client -->
+<div id="adminUpdateClientModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
+  <div class="card" style="max-width: 520px; width: 92%; border-color: rgba(6, 182, 212, 0.5);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <h3 style="font-size: 1.2rem; color: #fff;" id="updClientHeading">Update Client & Quote Cost</h3>
+      <button onclick="document.getElementById('adminUpdateClientModal').style.display='none'" style="background: none; border: none; color: #94a3b8; font-size: 1.3rem; cursor: pointer;">&times;</button>
+    </div>
+    <form onsubmit="handleAdminClientUpdate(event)">
+      <input type="hidden" id="updClientProjId" />
+      <div class="form-group">
+        <label class="form-label">Project Cost for Client (INR) *</label>
+        <input type="text" id="updClientCost" class="form-control" required placeholder="₹75,000" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Verified Deliverable GitHub URL (Kept Locked Until Payment Screenshot Approved)</label>
+        <input type="url" id="updClientGithub" class="form-control" placeholder="https://github.com/cac-innovations/client-deliverable" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Completion Update Message to Client *</label>
+        <textarea id="updClientSummary" class="form-control" required style="min-height: 90px;" placeholder="All requested modules have been developed, tested, and verified by Admin. Please review and accept to proceed with payment and GitHub release."></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width: 100%;">
+        Send Completion Update to Client (GitHub Remains Locked) &rarr;
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Inspect Payment Screenshot & Release GitHub Link -->
+<div id="verifyPaymentModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
+  <div class="card" style="max-width: 560px; width: 92%; border-color: rgba(16, 185, 129, 0.5);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <h3 style="font-size: 1.2rem; color: #fff;" id="verPayHeading">Verify Payment Screenshot & Release GitHub Link</h3>
+      <button onclick="document.getElementById('verifyPaymentModal').style.display='none'" style="background: none; border: none; color: #94a3b8; font-size: 1.3rem; cursor: pointer;">&times;</button>
+    </div>
+    <input type="hidden" id="verPayProjId" />
+
+    <div id="verPayPreviewBox" style="margin-bottom: 1rem; text-align: center; background: rgba(0,0,0,0.35); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.75rem;"></div>
+
+    <div class="form-group">
+      <label class="form-label">Final Deliverable GitHub Link to Unlock for Client *</label>
+      <input type="url" id="verPayGithubUrl" class="form-control" required placeholder="https://github.com/cac-innovations/approved-repo" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Admin Payment Confirmation / Note</label>
+      <input type="text" id="verPayAdminNote" class="form-control" value="Payment screenshot verified! Your GitHub repository link is now unlocked." />
+    </div>
+
+    <div style="display: flex; gap: 0.65rem;">
+      <button type="button" class="btn btn-primary" style="flex: 1; background: #059669; border-color: #10b981;" onclick="submitVerifyPayment(true)">
+        ✓ Approve Screenshot & Share GitHub Link
+      </button>
+      <button type="button" class="btn btn-secondary" style="color: #fca5a5; border-color: rgba(239,68,68,0.4);" onclick="submitVerifyPayment(false)">
+        Reject Screenshot
+      </button>
+    </div>
+  </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
@@ -859,7 +1314,7 @@ function handleStaffRoleChange(role) {
 
   if (role === "intern") {
     internGroup.style.display = "block";
-    devGroup.style.display = "none";
+    devGroup.style.display = "block";
     titleInput.placeholder = "e.g. Python Backend Intern";
     deptInput.placeholder = "e.g. Backend Engineering";
   } else if (role === "employee") {
@@ -869,7 +1324,7 @@ function handleStaffRoleChange(role) {
     deptInput.placeholder = "e.g. Engineering, Cyber Security, Mobile";
   } else {
     internGroup.style.display = "none";
-    devGroup.style.display = "none";
+    devGroup.style.display = "block";
     titleInput.placeholder = "Job Title / Role Title";
     deptInput.placeholder = "Department";
   }
@@ -1239,6 +1694,265 @@ async function assignClientManager(clientId) {
     }
   } catch(e) {
     showToast("Network error assigning manager", "error");
+  }
+}
+function openQuickRoleModal(role) {
+  openCreateUserModal();
+  const sel = document.getElementById("newStaffRole");
+  if (sel) {
+    sel.value = role;
+    handleStaffRoleChange(role);
+  }
+}
+
+function copyClientRegisterLink() {
+  const url = `${window.location.origin}/register`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url);
+  }
+  showToast(`Client Self-Registration link copied: ${url}`);
+}
+
+function openSubmitToCeoModal(projId, title, budget) {
+  document.getElementById("ceoSubProjId").value = projId;
+  document.getElementById("ceoSubModalHeading").innerText = `Assign Team & Send to CEO: ${title}`;
+  document.getElementById("ceoSubCost").value = budget || "₹50,000";
+  document.getElementById("submitToCeoModal").style.display = "flex";
+}
+
+async function handleSubmitProjectToCeo(e) {
+  e.preventDefault();
+  const projId = document.getElementById("ceoSubProjId").value;
+  const project_cost = document.getElementById("ceoSubCost").value.trim();
+  const developer_ids = Array.from(document.querySelectorAll('input[name="ceoSubDev"]:checked')).map(cb => parseInt(cb.value));
+  const intern_ids = Array.from(document.querySelectorAll('input[name="ceoSubIntern"]:checked')).map(cb => parseInt(cb.value));
+
+  try {
+    const res = await fetch(`/api/v1/projects/${projId}/submit-to-ceo`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ developer_ids, intern_ids, project_cost })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showToast("Client, Project Cost & Assigned Team sent to CEO for approval!");
+      setTimeout(() => location.reload(), 700);
+    } else {
+      showToast(data.detail || "Error submitting to CEO", "error");
+    }
+  } catch (err) {
+    showToast("Network error submitting to CEO", "error");
+  }
+}
+
+async function handleAdminAssignTask(e) {
+  e.preventDefault();
+  const project_id = parseInt(document.getElementById("admTaskProjectId").value);
+  const assigned_to_id = parseInt(document.getElementById("admTaskAssigneeId").value);
+  const title = document.getElementById("admTaskTitle").value.trim();
+  const priority = document.getElementById("admTaskPriority").value;
+  const description = document.getElementById("admTaskDesc").value.trim();
+
+  try {
+    const res = await fetch("/api/v1/projects/tasks", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_id, assigned_to_id, title, priority, description })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showToast("Task assigned and queued for CEO Task Approval!");
+      setTimeout(() => location.reload(), 700);
+    } else {
+      showToast(data.detail || "Failed to assign task", "error");
+    }
+  } catch (err) {
+    showToast("Network error assigning task", "error");
+  }
+}
+
+async function adminReviewTask(taskId, decision) {
+  const review_feedback = prompt(
+    `Admin review feedback (${decision}):`,
+    decision === "Approved" ? "GitHub submission verified by Admin. Ready for Client update." : "Please resolve issues and re-submit GitHub link."
+  );
+  if (review_feedback === null) return;
+  try {
+    const res = await fetch(`/api/v1/projects/tasks/${taskId}/review`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: decision, review_feedback })
+    });
+    if (res.ok) {
+      showToast(`Task #${taskId} marked as ${decision}!`);
+      setTimeout(() => location.reload(), 700);
+    } else {
+      const err = await res.json();
+      showToast(err.detail || "Error reviewing task", "error");
+    }
+  } catch (err) {
+    showToast("Network error", "error");
+  }
+}
+
+function openAdminClientUpdateModal(projId, title, budget, repoUrl) {
+  document.getElementById("updClientProjId").value = projId;
+  document.getElementById("updClientHeading").innerText = `Update Client: ${title}`;
+  document.getElementById("updClientCost").value = budget || "₹50,000";
+  document.getElementById("updClientGithub").value = repoUrl || "";
+  document.getElementById("adminUpdateClientModal").style.display = "flex";
+}
+
+async function handleAdminClientUpdate(e) {
+  e.preventDefault();
+  const projId = document.getElementById("updClientProjId").value;
+  const project_cost = document.getElementById("updClientCost").value.trim();
+  const deliverable_github_url = document.getElementById("updClientGithub").value.trim() || null;
+  const update_summary = document.getElementById("updClientSummary").value.trim();
+
+  try {
+    const res = await fetch(`/api/v1/projects/${projId}/admin-client-update`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_cost, update_summary, deliverable_github_url })
+    });
+    if (res.ok) {
+      showToast("Completion update & Project Cost sent to Client (GitHub link remains locked)!");
+      setTimeout(() => location.reload(), 700);
+    } else {
+      const err = await res.json();
+      showToast(err.detail || "Failed to update client", "error");
+    }
+  } catch (err) {
+    showToast("Network error", "error");
+  }
+}
+
+async function adminRequestPayment(projId, budget) {
+  const payment_instructions = prompt(
+    "Confirm payment message to Client:",
+    `Thank you for accepting the delivery! Please complete the payment of ${budget} and upload your payment screenshot in the Client Portal to unlock your GitHub link.`
+  );
+  if (payment_instructions === null) return;
+  try {
+    const res = await fetch(`/api/v1/projects/${projId}/request-payment`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project_cost: budget, payment_instructions })
+    });
+    if (res.ok) {
+      showToast("Payment request sent to Client!");
+      setTimeout(() => location.reload(), 700);
+    } else {
+      showToast("Failed to request payment", "error");
+    }
+  } catch (err) {
+    showToast("Network error", "error");
+  }
+}
+
+function openVerifyPaymentModal(projId, title, screenshotUrl, paymentRef, repoUrl) {
+  document.getElementById("verPayProjId").value = projId;
+  document.getElementById("verPayHeading").innerText = `Verify Payment: ${title}`;
+  document.getElementById("verPayGithubUrl").value = repoUrl || "";
+  const box = document.getElementById("verPayPreviewBox");
+  if (screenshotUrl) {
+    box.innerHTML = `
+      <div style="font-size: 0.78rem; color: #34d399; margin-bottom: 0.45rem;">
+        Client Payment Reference: <strong>${paymentRef || 'Provided Screenshot'}</strong>
+      </div>
+      <a href="${screenshotUrl}" target="_blank">
+        <img src="${screenshotUrl}" alt="Payment Screenshot" style="max-height: 220px; max-width: 100%; border-radius: 6px; border: 1px solid rgba(255,255,255,0.15);" />
+      </a>
+    `;
+  } else {
+    box.innerHTML = `<span style="font-size: 0.82rem; color: #fca5a5;">Client has not uploaded a payment screenshot yet.</span>`;
+  }
+  document.getElementById("verifyPaymentModal").style.display = "flex";
+}
+
+async function submitVerifyPayment(approved) {
+  const projId = document.getElementById("verPayProjId").value;
+  const github_url = document.getElementById("verPayGithubUrl").value.trim() || null;
+  const admin_note = document.getElementById("verPayAdminNote").value.trim();
+
+  try {
+    const res = await fetch(`/api/v1/projects/${projId}/verify-payment`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approved, github_url, admin_note })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(approved ? "Payment screenshot approved! GitHub link released to Client!" : "Screenshot marked rejected. Client notified.");
+      setTimeout(() => location.reload(), 700);
+    } else {
+      showToast(data.detail || "Verification error", "error");
+    }
+  } catch (err) {
+    showToast("Network error verifying payment", "error");
+  }
+}
+
+async function adminSendChannelMessage(e, channel) {
+  e.preventDefault();
+  const projId = document.getElementById(channel === "team_admin" ? "admTeamProjId" : "admClientProjId").value;
+  const input = document.getElementById(channel === "team_admin" ? "admTeamMsgInput" : "admClientMsgInput");
+  const content = input.value.trim();
+  if (!content) return;
+  try {
+    const res = await fetch(`/api/v1/projects/${projId}/messages`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel, content, message_type: "clarification" })
+    });
+    if (res.ok) {
+      showToast("Message sent!");
+      setTimeout(() => location.reload(), 600);
+    } else {
+      showToast("Failed to send message", "error");
+    }
+  } catch (err) {
+    showToast("Network error", "error");
+  }
+}
+
+async function relayMessage(projId, targetChannel, originalContent, sourceMsgId) {
+  const prefix = targetChannel === "admin_client"
+    ? "Engineering Clarification Request: "
+    : "Confirmed Client Details (Shared by Admin): ";
+  const edited = prompt(
+    targetChannel === "admin_client" ? "Forward question to Client to confirm details:" : "Share confirmed Client details with Developer / Intern:",
+    `${prefix}${originalContent}`
+  );
+  if (edited === null || !edited.trim()) return;
+  try {
+    const res = await fetch(`/api/v1/projects/${projId}/messages`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        channel: targetChannel,
+        content: edited.trim(),
+        message_type: targetChannel === "admin_client" ? "relayed_to_client" : "relayed_to_team",
+        relayed_from_id: sourceMsgId
+      })
+    });
+    if (res.ok) {
+      showToast(targetChannel === "admin_client" ? "Question sent to Client!" : "Details shared with Developer / Intern!");
+      setTimeout(() => location.reload(), 600);
+    } else {
+      showToast("Error relaying message", "error");
+    }
+  } catch (err) {
+    showToast("Network error", "error");
   }
 }
 </script>

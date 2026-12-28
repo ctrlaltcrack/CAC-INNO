@@ -3,7 +3,7 @@ from app.models.user import User, Role
 from app.models.content import Service, Industry, PortfolioProject, Enquiry
 from app.models.client_project import (
     Client, Project, Milestone, Task, TaskComment,
-    ProjectDocument, Notification, Invoice, SupportTicket
+    ProjectDocument, Notification, Invoice, SupportTicket, ProjectMessage
 )
 from app.models.ai import AIProvider, AIModel, AIAgent, KnowledgeBase, KBDocument, AIUsageLog, ConversationMessage
 from app.models.intern import InternBatch, InternTask, InternSubmission
@@ -26,6 +26,7 @@ __all__ = [
     "Notification",
     "Invoice",
     "SupportTicket",
+    "ProjectMessage",
     "AIProvider",
     "AIModel",
     "AIAgent",

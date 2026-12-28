@@ -20,6 +20,18 @@ def init_database(seed_demo: bool = False):
         for stmt in (
             "ALTER TABLE clients ADD COLUMN manager_id INTEGER REFERENCES users(id)",
             "ALTER TABLE projects ADD COLUMN is_finalized BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE projects ADD COLUMN submitted_to_ceo BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE projects ADD COLUMN ceo_approval_notes TEXT",
+            "ALTER TABLE projects ADD COLUMN assigned_team_json TEXT DEFAULT '[]'",
+            "ALTER TABLE projects ADD COLUMN client_update_summary TEXT",
+            "ALTER TABLE projects ADD COLUMN client_accepted BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE projects ADD COLUMN client_acceptance_note TEXT",
+            "ALTER TABLE projects ADD COLUMN payment_status VARCHAR(40) DEFAULT 'unpaid'",
+            "ALTER TABLE projects ADD COLUMN payment_screenshot_url VARCHAR(255)",
+            "ALTER TABLE projects ADD COLUMN payment_reference VARCHAR(150)",
+            "ALTER TABLE projects ADD COLUMN payment_admin_note VARCHAR(255)",
+            "ALTER TABLE projects ADD COLUMN github_link_released BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE tasks ADD COLUMN ceo_approved BOOLEAN DEFAULT FALSE",
         ):
             try:
                 conn.execute(text(stmt))

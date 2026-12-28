@@ -10,7 +10,8 @@ from app.core.security import verify_password, create_access_token, get_password
 from app.core.permissions import get_current_user, require_admin, require_super_admin
 from app.models.user import User, Role
 from app.models.audit import AuditLog
-from app.schemas.user import LoginRequest, TokenResponse, UserOut, UserCreate
+from app.models.client_project import Client, Project, Milestone, Notification
+from app.schemas.user import LoginRequest, TokenResponse, UserOut, UserCreate, ClientSelfRegisterRequest
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -280,8 +281,8 @@ def delete_employee_account(
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
-    if user.email == "admin@cac-innovations.com":
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete root system Super Admin.")
+    if user.email in ("admin@cac-innovations.com", "ceo@cac-innovations.com"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete root system Super Admin or Executive CEO.")
 
     target_email = user.email
     db.delete(user)
@@ -298,3 +299,118 @@ def delete_employee_account(
     db.commit()
 
     return {"message": f"User account {target_email} deleted successfully."}
+
+
+@router.post("/register-client", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+def register_client_self_service(
+    reg_in: ClientSelfRegisterRequest,
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    """Public Client Self-Registration endpoint (via shared /register link).
+    Developers and Interns cannot self-register — only Clients can.
+    """
+    import re
+    email_clean = reg_in.email.strip().lower()
+    if db.query(User).filter(User.email == email_clean).first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"An account with email '{email_clean}' is already registered. Please sign in at /login."
+        )
+
+    client_role = db.query(Role).filter(Role.name == "client").first()
+    if not client_role:
+        raise HTTPException(status_code=500, detail="Client role is not initialized")
+
+    company_clean = reg_in.company_name.strip() or f"{reg_in.full_name.strip()} Org"
+    code_prefix = re.sub(r"[^A-Z0-9]", "", company_clean.upper())[:10] or "CLIENT"
+    code = f"{code_prefix}-{db.query(Client).count() + 1}"
+    while db.query(Client).filter(Client.code == code).first():
+        code = f"{code_prefix}-{db.query(Client).count() + 2}"
+
+    client = Client(
+        name=company_clean,
+        code=code,
+        industry=(reg_in.industry or "Technology").strip(),
+        primary_contact_name=reg_in.full_name.strip(),
+        primary_contact_email=email_clean,
+        tier="Registered Client",
+        is_active=True,
+    )
+    db.add(client)
+    db.commit()
+    db.refresh(client)
+
+    client_user = User(
+        email=email_clean,
+        hashed_password=get_password_hash(reg_in.password),
+        full_name=reg_in.full_name.strip(),
+        title="Client Stakeholder",
+        department=company_clean,
+        role_id=client_role.id,
+        tenant_id=client.id,
+        is_active=True,
+    )
+    db.add(client_user)
+    db.commit()
+    db.refresh(client_user)
+
+    project = Project(
+        client_id=client.id,
+        title=reg_in.project_title.strip(),
+        description=reg_in.project_description.strip(),
+        status="pending_admin_assignment",
+        is_finalized=False,
+        submitted_to_ceo=False,
+        payment_status="unpaid",
+        github_link_released=False,
+        progress_percentage=0,
+    )
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+
+    db.add(Milestone(
+        project_id=project.id,
+        title="Phase 1: Scope Confirmation, Team Assignment & CEO Approval",
+        deliverables="Admin assigns Developer & Intern team + project cost, followed by CEO project sign-off.",
+        status="in_progress",
+    ))
+
+    # Notify Admins of new self-registered client & project
+    admins = db.query(User).join(User.role).filter(User.role.has(Role.name.in_(["super_admin", "admin"]))).all()
+    for adm in admins:
+        if not is_ceo_account(adm):
+            db.add(Notification(
+                user_id=adm.id,
+                title="New Client Self-Registered",
+                message=f"{client.name} ({client_user.full_name}) registered project '{project.title}'. Assign Developer/Intern & submit to CEO.",
+                link="/admin#workflowProjects",
+                notification_type="lead_created",
+            ))
+
+    db.add(AuditLog(
+        user_id=client_user.id,
+        user_email=client_user.email,
+        action="CLIENT_SELF_REGISTERED",
+        entity="project",
+        entity_id=str(project.id),
+        ip_address=request.client.host if request.client else None,
+        details=f"Client '{client.name}' ({client_user.email}) self-registered with project '{project.title}'",
+    ))
+    db.commit()
+
+    access_token = create_access_token(
+        data={"sub": str(client_user.id), "email": client_user.email, "role": "client"}
+    )
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+        samesite="lax",
+        secure=request.url.scheme == "https",
+    )
+    return TokenResponse(access_token=access_token, token_type="bearer", user=client_user)

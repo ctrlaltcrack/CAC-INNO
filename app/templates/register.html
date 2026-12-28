@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}Client Self-Registration & Project Onboarding | CTRL ALT CRAC INNOVATIONS{% endblock %}
+
+{% block content %}
+<section class="section" style="padding: 4rem 0;">
+  <div class="container" style="max-width: 640px;">
+    <div class="card" style="border-color: var(--border-glow); box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65);">
+      <div style="text-align: center; margin-bottom: 1.75rem;">
+        <img src="/static/images/logo.jpeg" alt="CAC Logo" style="width: 56px; height: 56px; border-radius: 12px; margin-bottom: 0.75rem; border: 1px solid var(--border-glow);" />
+        <div style="display: flex; gap: 0.5rem; justify-content: center; margin-bottom: 0.45rem;">
+          <span class="badge badge-cyan">Client Registration Gateway</span>
+          <span class="badge badge-green">Services ₹5,000 – ₹10,00,000</span>
+        </div>
+        <h2 style="font-size: 1.65rem; color: #fff;">Register Your Client Account & Project</h2>
+        <p style="color: var(--text-muted); font-size: 0.88rem; line-height: 1.6;">
+          Create your organization workspace and submit your project requirements. Once registered, our Admin assigns your dedicated Developer & Intern team and forwards your project for CEO sign-off.
+        </p>
+      </div>
+
+      <form id="cac-client-register-form">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem;">
+          <div class="form-group">
+            <label class="form-label">Your Full Name *</label>
+            <input type="text" id="regFullName" class="form-control" required placeholder="Ananya Sharma" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Company / Organization Name *</label>
+            <input type="text" id="regCompany" class="form-control" required placeholder="Nexus FinTech Pvt Ltd" />
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem;">
+          <div class="form-group">
+            <label class="form-label">Email Address *</label>
+            <input type="email" id="regEmail" class="form-control" required placeholder="you@company.com" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Create Account Password *</label>
+            <input type="password" id="regPassword" class="form-control" required minlength="6" placeholder="Minimum 6 characters" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Industry Sector</label>
+          <select id="regIndustry" class="form-select">
+            {% for ind in industries %}
+            <option value="{{ ind.name }}">{{ ind.name }}</option>
+            {% else %}
+            <option value="Technology">Technology</option>
+            <option value="Finance">Finance</option>
+            <option value="Healthcare">Healthcare</option>
+            {% endfor %}
+            <option value="Other Enterprise">Other Enterprise</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Project Title *</label>
+          <input type="text" id="regProjectTitle" class="form-control" required placeholder="e.g. Automated Invoice Extraction & RAG Assistant" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Project Requirements & Scope Details *</label>
+          <textarea id="regProjectDesc" class="form-control" required style="min-height: 100px;" placeholder="Describe what you want built, key features, data integrations, and target delivery expectations..."></textarea>
+        </div>
+
+        <button type="submit" id="regSubmitBtn" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">
+          Complete Client Registration & Submit Project &rarr;
+        </button>
+      </form>
+
+      <div style="margin-top: 1.5rem; text-align: center; font-size: 0.85rem; color: var(--text-muted);">
+        Already registered? <a href="/login" style="color: #22d3ee; font-weight: 600; text-decoration: underline;">Sign in to your Client Portal &rarr;</a>
+      </div>
+
+      <div style="margin-top: 1rem; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 1rem; text-align: center;">
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0;">
+          🔒 <strong>Note:</strong> Self-registration is exclusively for Clients. Developers and Interns are provisioned internally by the CAC Administrator.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.getElementById("cac-client-register-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("regSubmitBtn");
+  btn.disabled = true;
+  btn.innerText = "Registering Workspace...";
+
+  const payload = {
+    full_name: document.getElementById("regFullName").value.trim(),
+    company_name: document.getElementById("regCompany").value.trim(),
+    email: document.getElementById("regEmail").value.trim(),
+    password: document.getElementById("regPassword").value,
+    industry: document.getElementById("regIndustry").value,
+    project_title: document.getElementById("regProjectTitle").value.trim(),
+    project_description: document.getElementById("regProjectDesc").value.trim()
+  };
+
+  try {
+    const res = await fetch("/api/v1/auth/register-client", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showToast("Client account registered! Redirecting to your Client Workspace...");
+      setTimeout(() => { window.location.href = "/client"; }, 600);
+    } else {
+      showToast(data.detail || "Registration failed", "error");
+      btn.disabled = false;
+      btn.innerText = "Complete Client Registration & Submit Project →";
+    }
+  } catch (err) {
+    showToast("Network error during registration", "error");
+    btn.disabled = false;
+    btn.innerText = "Complete Client Registration & Submit Project →";
+  }
+});
+</script>
+{% endblock %}
