@@ -6,7 +6,7 @@ from app.core.security import get_password_hash
 from app.models.user import User, Role
 from app.models.content import Service, Industry, PortfolioProject
 from app.models.ai import AIProvider, AIModel, AIAgent, KnowledgeBase, KBDocument
-from app.models.technology import Technology, InternRoleTrack
+from app.models.technology import Technology, TechnologyDomain, InternRoleTrack
 # Ensure all ORM models are registered on Base.metadata before create_all
 from app.models import client_project as _client_project  # noqa: F401
 from app.models import intern as _intern  # noqa: F401
@@ -32,6 +32,8 @@ def init_database(seed_demo: bool = False):
             "ALTER TABLE projects ADD COLUMN payment_admin_note VARCHAR(255)",
             "ALTER TABLE projects ADD COLUMN github_link_released BOOLEAN DEFAULT FALSE",
             "ALTER TABLE tasks ADD COLUMN ceo_approved BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE technologies ADD COLUMN subcategory VARCHAR(100) DEFAULT 'General'",
+            "ALTER TABLE intern_role_tracks ADD COLUMN subdomain VARCHAR(100)",
         ):
             try:
                 conn.execute(text(stmt))
@@ -93,38 +95,162 @@ def init_database(seed_demo: bool = False):
             db.commit()
             db.refresh(ceo_user)
 
-        # 3. Seed Default Technologies for Developer Checkboxes & Project Stacks
+        # 3. Seed Comprehensive Technologies Divided by Domain & Subdomain
+        # Tuple format: (Name, Domain / category, Subdomain / subcategory, Description)
         tech_catalog = [
-            ("PyTorch", "AI / ML", "Deep learning framework for computer vision and NLP models"),
-            ("FastAPI", "Backend", "High-performance Python backend REST API framework"),
-            ("Python", "Backend", "Core language for AI scripts and backend services"),
-            ("Node.js", "Backend", "JavaScript runtime for asynchronous backend APIs"),
-            ("AWS Cloud", "Cloud & DevOps", "Cloud architecture, S3, EC2, and Lambda deployment"),
-            ("Docker", "Cloud & DevOps", "Containerization and environment reproducibility"),
-            ("Kubernetes", "Cloud & DevOps", "Container orchestration for microservices"),
-            ("Cyber Security", "Cyber Security", "Threat intelligence, vulnerability scanning, and pen-testing"),
+            # --- DOMAIN 1: Artificial Intelligence (AI) & Subsets ---
+            # Machine Learning (ML)
+            ("Scikit-learn", "Artificial Intelligence (AI)", "Machine Learning (ML)", "Classical supervised & unsupervised ML pipelines"),
+            ("XGBoost & LightGBM", "Artificial Intelligence (AI)", "Machine Learning (ML)", "Gradient boosted decision trees for tabular & risk modeling"),
+            ("Feature Engineering & Statistical ML", "Artificial Intelligence (AI)", "Machine Learning (ML)", "Feature stores, hypothesis testing, anomaly & churn modeling"),
+            ("Time-Series & Predictive Analytics", "Artificial Intelligence (AI)", "Machine Learning (ML)", "Forecasting, Prophet, ARIMA, and demand prediction"),
+            # Deep Learning (DL)
+            ("PyTorch", "Artificial Intelligence (AI)", "Deep Learning (DL)", "Deep neural networks, custom autograd, vision & NLP training"),
+            ("TensorFlow & Keras", "Artificial Intelligence (AI)", "Deep Learning (DL)", "Production deep learning models & TFLite deployment"),
+            ("CNNs, RNNs & Transformer Architectures", "Artificial Intelligence (AI)", "Deep Learning (DL)", "Attention mechanisms, sequence modeling & representation learning"),
+            ("ONNX & TensorRT Optimization", "Artificial Intelligence (AI)", "Deep Learning (DL)", "Low-latency GPU/edge model quantization and acceleration"),
+            # Natural Language Processing (NLP)
+            ("NLP Text Classification, NER & Sentiment", "Artificial Intelligence (AI)", "Natural Language Processing (NLP)", "Named entity recognition, intent parsing & text mining"),
+            ("Tokenization & Semantic Embeddings", "Artificial Intelligence (AI)", "Natural Language Processing (NLP)", "BPE/WordPiece tokenizers, Sentence-Transformers & dense vectors"),
+            ("spaCy & NLTK", "Artificial Intelligence (AI)", "Natural Language Processing (NLP)", "Linguistic pipelines, POS tagging & dependency parsing"),
+            ("Speech & Audio AI (Whisper / TTS)", "Artificial Intelligence (AI)", "Natural Language Processing (NLP)", "Automatic speech recognition and voice synthesis"),
+            # Large Language Models (LLMs)
+            ("LLM Prompt Engineering & Structured Outputs", "Artificial Intelligence (AI)", "Large Language Models (LLMs)", "System prompting, chain-of-thought & JSON schema enforcement"),
+            ("RAG (Retrieval-Augmented Generation)", "Artificial Intelligence (AI)", "Large Language Models (LLMs)", "Hybrid BM25 + vector retrieval, chunking, reranking & citations"),
+            ("LLM Fine-Tuning (PEFT, LoRA & QLoRA)", "Artificial Intelligence (AI)", "Large Language Models (LLMs)", "Parameter-efficient domain adaptation & instruction tuning"),
+            ("LLM Inference (vLLM, Ollama & TGI)", "Artificial Intelligence (AI)", "Large Language Models (LLMs)", "High-throughput local and cloud LLM serving"),
+            ("LLM Evaluation, Guardrails & Safety", "Artificial Intelligence (AI)", "Large Language Models (LLMs)", "Hallucination metrics, RAGAS, NeMo/Guardrails & red-teaming"),
+            # Hugging Face Ecosystem
+            ("Hugging Face Transformers", "Artificial Intelligence (AI)", "Hugging Face Ecosystem", "Pretrained encoder/decoder models, pipelines & AutoClasses"),
+            ("Hugging Face Datasets & Tokenizers", "Artificial Intelligence (AI)", "Hugging Face Ecosystem", "Streaming arrow datasets & fast Rust-backed tokenizers"),
+            ("Hugging Face Diffusers", "Artificial Intelligence (AI)", "Hugging Face Ecosystem", "Generative image/audio diffusion pipelines & ControlNet"),
+            ("Hugging Face PEFT, TRL & Accelerate", "Artificial Intelligence (AI)", "Hugging Face Ecosystem", "RLHF/DPO alignment, SFTTrainer & multi-GPU distributed training"),
+            ("Hugging Face Hub, Spaces & Gradio", "Artificial Intelligence (AI)", "Hugging Face Ecosystem", "Model versioning, model cards & interactive AI demos"),
+            # Autonomous AI Agents
+            ("LangChain & LangGraph", "Artificial Intelligence (AI)", "Autonomous AI Agents", "Stateful agent graphs, tool routing & memory workflows"),
+            ("Multi-Agent Orchestration (CrewAI & AutoGen)", "Artificial Intelligence (AI)", "Autonomous AI Agents", "Collaborative role-playing autonomous agent teams"),
+            ("LlamaIndex Agent & Data Workflows", "Artificial Intelligence (AI)", "Autonomous AI Agents", "Event-driven document agents and query engines"),
+            ("Tool Calling, Function Calling & MCP", "Artificial Intelligence (AI)", "Autonomous AI Agents", "Model Context Protocol servers, sandboxed APIs & human-in-the-loop"),
+            # Computer Vision & Multimodal AI
+            ("OpenCV", "Artificial Intelligence (AI)", "Computer Vision & Multimodal", "Real-time image processing, video streams & contour analysis"),
+            ("YOLO Object Detection & Segmentation", "Artificial Intelligence (AI)", "Computer Vision & Multimodal", "Real-time industrial defect & spatial object detection"),
+            ("OCR & Document AI (LayoutLM / Tesseract)", "Artificial Intelligence (AI)", "Computer Vision & Multimodal", "Invoice, PDF, form & medical document parsing"),
+            ("Vision-Language Models (CLIP / LLaVA)", "Artificial Intelligence (AI)", "Computer Vision & Multimodal", "Multimodal visual question answering & zero-shot classification"),
+
+            # --- DOMAIN 2: Python Ecosystem (Core & Advanced) ---
+            # Core Python
+            ("Python", "Python Ecosystem", "Core Python", "Core Python syntax, control flow, functions, OOP & standard library"),
+            ("Python Data Structures & Algorithms", "Python Ecosystem", "Core Python", "Collections, iterators, algorithmic complexity & clean code"),
+            ("NumPy & Pandas", "Python Ecosystem", "Core Python", "Vectorized numerical computing, DataFrames & ETL wrangling"),
+            ("Pytest & Python Unit Testing", "Python Ecosystem", "Core Python", "Fixtures, mocking, coverage & automated regression suites"),
+            # Advanced Python
+            ("Advanced Python: AsyncIO & Concurrency", "Python Ecosystem", "Advanced Python", "Async/await event loops, threading, multiprocessing & GIL optimization"),
+            ("Advanced Python: Typing & Pydantic v2", "Python Ecosystem", "Advanced Python", "Generics, Protocols, runtime schema validation & serialization"),
+            ("Advanced Python: Decorators, Generators & Metaclasses", "Python Ecosystem", "Advanced Python", "Context managers, descriptors, lazy evaluation & metaprogramming"),
+            ("Advanced Python: Profiling, Cython & Packaging", "Python Ecosystem", "Advanced Python", "Memory/CPU profiling, C extensions, Poetry/uv & wheel publishing"),
+
+            # --- DOMAIN 3: Web & Backend Frameworks ---
+            # Python Web Frameworks
+            ("FastAPI", "Web & Backend Frameworks", "Python Web Frameworks", "High-performance async REST/OpenAPI microservices"),
+            ("Flask", "Web & Backend Frameworks", "Python Web Frameworks", "Lightweight WSGI web applications & REST blueprints"),
+            ("Django", "Web & Backend Frameworks", "Python Web Frameworks", "Batteries-included full-stack Python web framework & ORM"),
+            ("Django REST Framework (DRF)", "Web & Backend Frameworks", "Python Web Frameworks", "Enterprise serializers, viewsets & token authentication"),
+            ("SQLAlchemy & Alembic", "Web & Backend Frameworks", "Python Web Frameworks", "Python SQL toolkit, ORM modeling & schema migrations"),
+            ("Celery & Redis Queues", "Web & Backend Frameworks", "Python Web Frameworks", "Distributed background workers & scheduled task pipelines"),
+            ("Streamlit", "Web & Backend Frameworks", "Python Web Frameworks", "Rapid data science and AI analytics web apps"),
+            # Node.js & Enterprise Backend Frameworks
+            ("Node.js", "Web & Backend Frameworks", "Node.js & Enterprise Frameworks", "Event-driven JavaScript runtime for scalable network apps"),
+            ("Express.js & NestJS", "Web & Backend Frameworks", "Node.js & Enterprise Frameworks", "Modular Node/TypeScript REST & microservice architectures"),
+            ("Spring Boot", "Web & Backend Frameworks", "Node.js & Enterprise Frameworks", "Enterprise Java microservices & Spring Security"),
+            ("GraphQL & gRPC", "Web & Backend Frameworks", "Node.js & Enterprise Frameworks", "Typed schema APIs and high-speed protobuf RPC"),
+
+            # --- DOMAIN 4: Programming Languages ---
+            ("TypeScript", "Programming Languages", "Application & Systems Languages", "Statically typed superset of JavaScript for large-scale apps"),
+            ("JavaScript (ES6+)", "Programming Languages", "Application & Systems Languages", "Modern browser and full-stack scripting language"),
+            ("Java", "Programming Languages", "Application & Systems Languages", "Object-oriented JVM enterprise programming"),
+            ("C / C++", "Programming Languages", "Application & Systems Languages", "High-performance systems, embedded & CUDA inference kernels"),
+            ("Go (Golang)", "Programming Languages", "Application & Systems Languages", "Compiled cloud-native concurrency and microservices"),
+            ("Rust", "Programming Languages", "Application & Systems Languages", "Memory-safe high-performance systems & AI tooling"),
+            ("SQL", "Programming Languages", "Application & Systems Languages", "Relational querying, window functions & query optimization"),
+
+            # --- DOMAIN 5: Frontend & Mobile Frameworks ---
+            ("React.js", "Frontend & Mobile Frameworks", "Frontend Web", "Component-driven interactive SPA user interfaces"),
+            ("Next.js", "Frontend & Mobile Frameworks", "Frontend Web", "Full-stack React SSR, routing & edge rendering"),
+            ("Vue.js & Nuxt", "Frontend & Mobile Frameworks", "Frontend Web", "Progressive reactive frontend framework"),
+            ("Angular", "Frontend & Mobile Frameworks", "Frontend Web", "Enterprise TypeScript frontend platform"),
+            ("HTML5, CSS3 & Tailwind CSS", "Frontend & Mobile Frameworks", "Frontend Web", "Responsive design systems, animations & accessibility"),
+            ("Flutter (Dart)", "Frontend & Mobile Frameworks", "Mobile Apps", "Cross-platform iOS, Android & desktop native apps"),
+            ("React Native", "Frontend & Mobile Frameworks", "Mobile Apps", "Cross-platform mobile apps with React"),
+
+            # --- DOMAIN 6: Databases & Vector Stores ---
+            ("PostgreSQL", "Databases & Vector Stores", "Relational & NoSQL Databases", "ACID enterprise relational database & JSONB"),
+            ("SQLite", "Databases & Vector Stores", "Relational & NoSQL Databases", "Embedded zero-config transactional SQL engine"),
+            ("MySQL", "Databases & Vector Stores", "Relational & NoSQL Databases", "Relational web database management"),
+            ("MongoDB & Redis", "Databases & Vector Stores", "Relational & NoSQL Databases", "Document NoSQL store & in-memory caching/pub-sub"),
+            ("FAISS & ChromaDB", "Databases & Vector Stores", "Vector Databases (RAG)", "Local & embedded dense vector similarity search"),
+            ("Pinecone, Qdrant, Weaviate & pgvector", "Databases & Vector Stores", "Vector Databases (RAG)", "Production vector indexes with metadata filtering"),
+
+            # --- DOMAIN 7: Cloud, DevOps & MLOps ---
+            ("AWS Cloud", "Cloud, DevOps & MLOps", "Cloud & Containers", "EC2, S3, Lambda, SageMaker & IAM cloud architecture"),
+            ("Google Cloud (GCP) & Azure", "Cloud, DevOps & MLOps", "Cloud & Containers", "Vertex AI, Cloud Run, AKS & multi-cloud services"),
+            ("Docker", "Cloud, DevOps & MLOps", "Cloud & Containers", "Container images, multi-stage builds & Docker Compose"),
+            ("Kubernetes", "Cloud, DevOps & MLOps", "Cloud & Containers", "Container orchestration, Helm charts & auto-scaling"),
+            ("GitHub Actions & CI/CD", "Cloud, DevOps & MLOps", "MLOps & Automation", "Automated build, pytest, security scan & deploy pipelines"),
+            ("MLflow, DVC & Weights & Biases", "Cloud, DevOps & MLOps", "MLOps & Automation", "Experiment tracking, model registry & dataset versioning"),
+
+            # --- DOMAIN 8: Cyber Security ---
+            ("Cyber Security", "Cyber Security", "App, Cloud & AI Security", "Threat intelligence, vulnerability scanning & defensive security"),
+            ("OWASP, API Security & Pen-Testing", "Cyber Security", "App, Cloud & AI Security", "JWT/OAuth2 hardening, penetration testing & audit logging"),
+            ("LLM Security & Prompt Injection Defense", "Cyber Security", "App, Cloud & AI Security", "AI red-teaming, jailbreak prevention & tenant data isolation"),
         ]
-        for t_name, t_cat, t_desc in tech_catalog:
-            if not db.query(Technology).filter(Technology.name == t_name).first():
-                db.add(Technology(name=t_name, category=t_cat, description=t_desc))
+
+        domain_pairs_seen = set()
+        for t_name, t_dom, t_sub, t_desc in tech_catalog:
+            domain_pairs_seen.add((t_dom, t_sub))
+            existing_t = db.query(Technology).filter(Technology.name == t_name).first()
+            if not existing_t:
+                db.add(Technology(name=t_name, category=t_dom, subcategory=t_sub, description=t_desc))
+            else:
+                # Upgrade legacy flat categories to structured Domain + Subdomain
+                if not existing_t.subcategory or existing_t.subcategory == "General" or existing_t.category in ("Backend", "AI / ML", "Cloud & DevOps"):
+                    existing_t.category = t_dom
+                    existing_t.subcategory = t_sub
+                    if not existing_t.description:
+                        existing_t.description = t_desc
         db.commit()
 
-        # 4. Seed Default Intern Role Tracks
+        for d_name, s_name in sorted(domain_pairs_seen):
+            if not db.query(TechnologyDomain).filter(
+                TechnologyDomain.domain == d_name,
+                TechnologyDomain.subdomain == s_name,
+            ).first():
+                db.add(TechnologyDomain(domain=d_name, subdomain=s_name))
+        db.commit()
+
+        # 4. Seed Default Intern Role Tracks across Domains & Subdomains
         intern_tracks = [
-            ("Python Backend Intern", "Backend", 3, "REST APIs, FastAPI, database modeling, and unit testing", '["Python", "FastAPI"]'),
-            ("AI / ML Research Intern", "AI / ML", 3, "PyTorch neural networks, RAG pipelines, and embeddings", '["PyTorch", "Python"]'),
-            ("Cyber Security Intern", "Cyber Security", 3, "Pen-testing, security audits, and threat detection", '["Cyber Security"]'),
-            ("Cloud & DevOps Intern", "Cloud & DevOps", 3, "Docker containerization and AWS infrastructure setup", '["Docker", "AWS Cloud"]'),
+            ("Core & Advanced Python Intern", "Python Ecosystem", "Core & Advanced Python", 3, "OOP, AsyncIO, Pydantic v2, NumPy/Pandas, and Pytest automation", '["Python", "Advanced Python: AsyncIO & Concurrency", "Advanced Python: Typing & Pydantic v2", "Pytest & Python Unit Testing"]'),
+            ("Python Backend Intern (FastAPI, Flask & Django)", "Web & Backend Frameworks", "Python Web Frameworks", 3, "REST APIs with FastAPI, Flask, Django/DRF, SQLAlchemy, and PostgreSQL", '["Python", "FastAPI", "Flask", "Django", "SQLAlchemy & Alembic"]'),
+            ("AI / ML & Deep Learning Intern", "Artificial Intelligence (AI)", "Machine Learning & Deep Learning", 3, "Scikit-learn, XGBoost, PyTorch, TensorFlow, and model optimization", '["PyTorch", "TensorFlow & Keras", "Scikit-learn", "NumPy & Pandas"]'),
+            ("LLM, RAG & Hugging Face Intern", "Artificial Intelligence (AI)", "LLMs & Hugging Face", 3, "Hugging Face Transformers/PEFT, LoRA fine-tuning, RAG pipelines & vector DBs", '["Hugging Face Transformers", "Hugging Face Datasets & Tokenizers", "RAG (Retrieval-Augmented Generation)", "LLM Fine-Tuning (PEFT, LoRA & QLoRA)", "FAISS & ChromaDB"]'),
+            ("Autonomous AI Agents Intern", "Artificial Intelligence (AI)", "Autonomous AI Agents", 3, "LangChain, LangGraph, CrewAI, tool calling, and MCP integrations", '["LangChain & LangGraph", "Multi-Agent Orchestration (CrewAI & AutoGen)", "Tool Calling, Function Calling & MCP", "FastAPI"]'),
+            ("Full-Stack Web & React Intern", "Frontend & Mobile Frameworks", "Frontend Web", 3, "React.js, Next.js, TypeScript, Tailwind CSS, and Node.js APIs", '["React.js", "Next.js", "TypeScript", "Node.js", "HTML5, CSS3 & Tailwind CSS"]'),
+            ("Cloud, DevOps & MLOps Intern", "Cloud, DevOps & MLOps", "Cloud & Containers", 3, "Docker, Kubernetes, AWS Cloud, GitHub Actions CI/CD, and MLflow", '["Docker", "Kubernetes", "AWS Cloud", "GitHub Actions & CI/CD", "MLflow, DVC & Weights & Biases"]'),
+            ("Cyber Security & AI Defense Intern", "Cyber Security", "App, Cloud & AI Security", 3, "Pen-testing, OWASP API security, security audits, and LLM guardrails", '["Cyber Security", "OWASP, API Security & Pen-Testing", "LLM Security & Prompt Injection Defense"]'),
         ]
-        for ir_title, ir_dom, ir_dur, ir_desc, ir_skills in intern_tracks:
-            if not db.query(InternRoleTrack).filter(InternRoleTrack.title == ir_title).first():
+        for ir_title, ir_dom, ir_sub, ir_dur, ir_desc, ir_skills in intern_tracks:
+            existing_ir = db.query(InternRoleTrack).filter(InternRoleTrack.title == ir_title).first()
+            if not existing_ir:
                 db.add(InternRoleTrack(
                     title=ir_title,
                     domain=ir_dom,
+                    subdomain=ir_sub,
                     duration_months=ir_dur,
                     description=ir_desc,
                     required_skills_json=ir_skills,
                 ))
+            elif not existing_ir.subdomain:
+                existing_ir.subdomain = ir_sub
         db.commit()
 
         # 5. Seed Public Service Catalog

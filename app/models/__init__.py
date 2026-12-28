@@ -7,6 +7,7 @@ from app.models.client_project import (
 )
 from app.models.ai import AIProvider, AIModel, AIAgent, KnowledgeBase, KBDocument, AIUsageLog, ConversationMessage
 from app.models.intern import InternBatch, InternTask, InternSubmission
+from app.models.technology import Technology, TechnologyDomain, InternRoleTrack
 from app.models.audit import AuditLog
 
 __all__ = [

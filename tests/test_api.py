@@ -449,3 +449,79 @@ def test_complete_client_ceo_admin_team_payment_github_flow():
     client.cookies.clear()
 
 
+def test_technology_domains_subdomains_and_expanded_catalog():
+    """Verify 75+ seeded skills divided across AI subsets, Core/Advanced Python, Web Frameworks, and Admin custom Domain/Subdomain creation."""
+    client.cookies.clear()
+    techs = client.get("/api/v1/technologies/").json()
+    assert len(techs) >= 70
+
+    domains = {t["category"] for t in techs}
+    subdomains = {t["subcategory"] for t in techs}
+    names = {t["name"] for t in techs}
+
+    for expected_dom in (
+        "Artificial Intelligence (AI)",
+        "Python Ecosystem",
+        "Web & Backend Frameworks",
+        "Programming Languages",
+        "Frontend & Mobile Frameworks",
+        "Databases & Vector Stores",
+        "Cloud, DevOps & MLOps",
+        "Cyber Security",
+    ):
+        assert expected_dom in domains
+
+    for expected_sub in (
+        "Machine Learning (ML)",
+        "Deep Learning (DL)",
+        "Natural Language Processing (NLP)",
+        "Large Language Models (LLMs)",
+        "Hugging Face Ecosystem",
+        "Autonomous AI Agents",
+        "Core Python",
+        "Advanced Python",
+        "Python Web Frameworks",
+    ):
+        assert expected_sub in subdomains
+
+    for expected_skill in (
+        "FastAPI",
+        "Flask",
+        "Django",
+        "Hugging Face Transformers",
+        "LangChain & LangGraph",
+        "RAG (Retrieval-Augmented Generation)",
+        "Advanced Python: AsyncIO & Concurrency",
+    ):
+        assert expected_skill in names
+
+    # Admin adds a brand-new Domain & Subdomain with initial skills
+    admin_token = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@cac-innovations.com", "password": "Admin@123456", "login_type": "admin"},
+    ).json()["access_token"]
+    client.cookies.clear()
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    dom_res = client.post(
+        "/api/v1/technologies/domains",
+        headers=admin_headers,
+        json={
+            "domain": "Robotics & Edge AI",
+            "subdomain": "ROS2 & Sensor Fusion",
+            "description": "Autonomous mobile robotics middleware",
+            "initial_skills": ["ROS2 Humble", "Gazebo Simulation"],
+        },
+    )
+    assert dom_res.status_code == 201
+    assert dom_res.json()["domain"] == "Robotics & Edge AI"
+    assert dom_res.json()["subdomain"] == "ROS2 & Sensor Fusion"
+
+    admin_html = client.get("/admin", headers=admin_headers).text
+    assert "Robotics &amp; Edge AI" in admin_html or "Robotics & Edge AI" in admin_html
+    assert "ROS2 &amp; Sensor Fusion" in admin_html or "ROS2 & Sensor Fusion" in admin_html
+    assert "ROS2 Humble" in admin_html
+    client.cookies.clear()
+
+
+

@@ -66,6 +66,12 @@
           <button type="button" class="btn btn-secondary btn-sm" style="border-color: #34d399; color: #6ee7b7;" onclick="openQuickRoleModal('intern')">
             + Add Intern (Technology)
           </button>
+          <button type="button" class="btn btn-secondary btn-sm" style="border-color: #a78bfa; color: #c4b5fd;" onclick="openCreateDomainModal()">
+            + Add Domain & Subdomain
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" style="border-color: #38bdf8; color: #7dd3fc;" onclick="openCreateTechModal()">
+            + Add Framework / AI Skill
+          </button>
         </div>
       </div>
     </div>
@@ -474,6 +480,65 @@
             {% endfor %}
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- Section: Technology Domains, Subdomains & Skills Catalog -->
+    <div class="card" id="domainCatalogSection" style="margin-bottom: 2.5rem; border-color: rgba(139, 92, 246, 0.45);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.15rem; flex-wrap: wrap; gap: 0.75rem;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <h3 style="font-size: 1.3rem; color: #fff;">Technology Domains, Subdomains & Frameworks Catalog</h3>
+            <span class="badge badge-purple">{{ domain_tree|length }} Domains</span>
+            <span class="badge badge-cyan">{{ technologies|length }} Skills & Concepts</span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 0.85rem;">
+            Organized by Domain &rarr; Subdomain (AI & Subsets: ML, DL, NLP, LLMs, Hugging Face, Agents; Core & Advanced Python; Web/Mobile Frameworks; Languages). Admin can add new Domains, Subdomains, and Skills anytime.
+          </p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="openCreateDomainModal()">
+            + Add Domain & Subdomain
+          </button>
+          <button type="button" class="btn btn-cyan btn-sm" onclick="openCreateTechModal()">
+            + Add Framework / AI Concept
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" style="border-color: #10b981; color: #34d399;" onclick="openCreateInternRoleModal()">
+            + Add Intern Specialization Track
+          </button>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem;">
+        {% for dom_name, sub_map in domain_tree.items() %}
+        <div style="background: rgba(15, 23, 42, 0.65); border: 1px solid var(--border-color); border-radius: 10px; padding: 1rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem; border-bottom: 1px solid rgba(255,255,255,0.07); padding-bottom: 0.45rem;">
+            <strong style="color: #c4b5fd; font-size: 0.96rem;">{{ dom_name }}</strong>
+            <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.68rem; padding: 0.15rem 0.5rem;" onclick="openCreateTechModalFor({{ dom_name|tojson }}, '')">
+              + Add Here
+            </button>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 0.65rem; max-height: 240px; overflow-y: auto; padding-right: 0.25rem;">
+            {% for sub_name, tech_list in sub_map.items() %}
+            <div>
+              <div style="font-size: 0.75rem; font-weight: 700; color: #22d3ee; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 0.3rem;">
+                ▸ {{ sub_name }} <span style="color: var(--text-muted); font-weight: 400;">({{ tech_list|length }})</span>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 0.3rem;">
+                {% for t in tech_list %}
+                <span class="badge" style="background: rgba(139, 92, 246, 0.13); border: 1px solid rgba(139, 92, 246, 0.3); color: #e2e8f0; font-size: 0.68rem; text-transform: none; display: inline-flex; align-items: center; gap: 0.3rem;">
+                  {{ t.name }}
+                  <span onclick="deleteTechnology({{ t.id }}, {{ t.name|tojson }})" title="Remove" style="cursor: pointer; color: #fca5a5; font-weight: 800;">&times;</span>
+                </span>
+                {% else %}
+                <span style="font-size: 0.74rem; color: var(--text-muted); font-style: italic;">Empty subdomain — click '+ Add Here' to add skills</span>
+                {% endfor %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
       </div>
     </div>
 
@@ -905,8 +970,8 @@
 </section>
 
 <!-- Modal: Create New Employee Credentials -->
-<div id="createUserModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
-  <div class="card" style="max-width: 540px; width: 92%; border-color: var(--border-glow);">
+<div id="createUserModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(8px); overflow-y: auto; padding: 1.5rem 0;">
+  <div class="card" style="max-width: 720px; width: 94%; border-color: var(--border-glow); max-height: 92vh; overflow-y: auto;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
       <div>
         <h3 style="font-size: 1.25rem; color: #fff;">Provision Employee Credentials</h3>
@@ -943,15 +1008,54 @@
         </select>
       </div>
 
-      <!-- Developer Technology Stack Checkboxes -->
-      <div id="devTechGroup" class="form-group" style="background: rgba(139, 92, 246, 0.08); border: 1px dashed rgba(139, 92, 246, 0.3); border-radius: 6px; padding: 0.75rem;">
-        <label class="form-label" style="color: #a78bfa; font-weight: 700; margin-bottom: 0.4rem;">Primary Technologies / Skills (Select all that apply)</label>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; max-height: 120px; overflow-y: auto;">
-          {% for t in technologies %}
-          <label style="font-size: 0.8rem; color: #cbd5e1; display: flex; align-items: center; gap: 0.35rem; cursor: pointer;">
-            <input type="checkbox" name="staffSkill" value="{{ t.name }}" />
-            {{ t.name }} <span style="font-size: 0.68rem; color: var(--text-muted);">({{ t.category }})</span>
+      <!-- Developer & Intern Technology Stack Grouped by Domain & Subdomain -->
+      <div id="devTechGroup" class="form-group" style="background: rgba(139, 92, 246, 0.07); border: 1px dashed rgba(139, 92, 246, 0.35); border-radius: 8px; padding: 0.85rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.55rem;">
+          <label class="form-label" style="color: #c4b5fd; font-weight: 700; margin: 0;">
+            Primary Technologies / Skills (Divided by Domain & Subdomain — Select all that apply)
           </label>
+          <div style="display: flex; gap: 0.35rem;">
+            <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.7rem; padding: 0.2rem 0.55rem; border-color: #a78bfa; color: #c4b5fd;" onclick="openCreateDomainModal()">
+              + Add Domain & Subdomain
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.7rem; padding: 0.2rem 0.55rem; border-color: #22d3ee; color: #22d3ee;" onclick="openCreateTechModal()">
+              + Add Skill
+            </button>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: 0.5rem; margin-bottom: 0.65rem;">
+          <select id="staffSkillDomainFilter" class="form-select" style="font-size: 0.78rem; padding: 0.38rem 0.55rem;" onchange="filterStaffSkills()">
+            <option value="ALL">All Domains ({{ domain_tree|length }})</option>
+            {% for dom_name in domain_tree.keys() %}
+            <option value="{{ dom_name }}">{{ dom_name }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" id="staffSkillSearch" class="form-control" placeholder="Search LLM, Hugging Face, Agents, ML, DL, NLP, FastAPI, Flask, Django, Python..." style="font-size: 0.78rem; padding: 0.38rem 0.65rem;" oninput="filterStaffSkills()" />
+        </div>
+
+        <div id="staffSkillTree" style="max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; padding-right: 0.25rem;">
+          {% for dom_name, sub_map in domain_tree.items() %}
+          <div class="staff-domain-block" data-domain="{{ dom_name }}" style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 0.65rem;">
+            <div style="font-size: 0.82rem; font-weight: 800; color: #c4b5fd; margin-bottom: 0.45rem; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 0.25rem;">
+              {{ dom_name }}
+            </div>
+            {% for sub_name, tech_list in sub_map.items() %}
+            <div class="staff-subdomain-block" style="margin-bottom: 0.5rem;">
+              <div style="font-size: 0.72rem; font-weight: 700; color: #22d3ee; text-transform: uppercase; margin-bottom: 0.25rem;">
+                ▸ {{ sub_name }}
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem;">
+                {% for t in tech_list %}
+                <label class="staff-skill-item" data-search="{{ (t.name ~ ' ' ~ dom_name ~ ' ' ~ sub_name)|lower }}" style="font-size: 0.78rem; color: #e2e8f0; display: flex; align-items: flex-start; gap: 0.35rem; cursor: pointer; line-height: 1.35;">
+                  <input type="checkbox" name="staffSkill" value="{{ t.name }}" style="margin-top: 0.15rem;" />
+                  <span>{{ t.name }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
           {% endfor %}
         </div>
       </div>
@@ -1026,13 +1130,25 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">Technology Stack (Select all technologies used)</label>
-        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.35rem; max-height: 110px; overflow-y: auto; background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.5rem;">
-          {% for t in technologies %}
-          <label style="font-size: 0.78rem; color: #cbd5e1; display: flex; align-items: center; gap: 0.3rem; cursor: pointer;">
-            <input type="checkbox" name="dpTech" value="{{ t.name }}" />
-            {{ t.name }}
-          </label>
+        <label class="form-label">Technology Stack (Divided by Domain & Subdomain)</label>
+        <div style="max-height: 170px; overflow-y: auto; background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.6rem; display: flex; flex-direction: column; gap: 0.6rem;">
+          {% for dom_name, sub_map in domain_tree.items() %}
+          <div>
+            <div style="font-size: 0.78rem; font-weight: 800; color: #c4b5fd; margin-bottom: 0.25rem;">{{ dom_name }}</div>
+            {% for sub_name, tech_list in sub_map.items() %}
+            <div style="margin-left: 0.4rem; margin-bottom: 0.35rem;">
+              <div style="font-size: 0.7rem; color: #22d3ee; font-weight: 700;">▸ {{ sub_name }}</div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; margin-top: 0.15rem;">
+                {% for t in tech_list %}
+                <label style="font-size: 0.76rem; color: #cbd5e1; display: flex; align-items: center; gap: 0.3rem; cursor: pointer;">
+                  <input type="checkbox" name="dpTech" value="{{ t.name }}" />
+                  {{ t.name }}
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
           {% endfor %}
         </div>
       </div>
@@ -1060,36 +1176,85 @@
   </div>
 </div>
 
-<!-- Modal: Add New Technology -->
-<div id="createTechModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
-  <div class="card" style="max-width: 480px; width: 90%; border-color: rgba(139, 92, 246, 0.4);">
+<!-- Shared Datalist for Domains -->
+<datalist id="existingDomainsList">
+  {% for dom_name in domain_tree.keys() %}
+  <option value="{{ dom_name }}"></option>
+  {% endfor %}
+</datalist>
+<datalist id="existingSubdomainsList">
+  {% for dom_name, sub_map in domain_tree.items() %}
+    {% for sub_name in sub_map.keys() %}
+    <option value="{{ sub_name }}"></option>
+    {% endfor %}
+  {% endfor %}
+</datalist>
+
+<!-- Modal: Add New Domain & Subdomain -->
+<div id="createDomainModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 10050; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
+  <div class="card" style="max-width: 520px; width: 92%; border-color: rgba(167, 139, 250, 0.55);">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-      <h3 style="font-size: 1.25rem; color: #fff;">Add New Technology to Catalog</h3>
+      <div>
+        <h3 style="font-size: 1.22rem; color: #fff;">Add Technology Domain & Subdomain</h3>
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0;">Create a new Domain (or select an existing one) and define a Subdomain beneath it.</p>
+      </div>
+      <button onclick="closeCreateDomainModal()" style="background: none; border: none; color: #94a3b8; font-size: 1.35rem; cursor: pointer;">&times;</button>
+    </div>
+    <form onsubmit="handleCreateDomain(event)">
+      <div class="form-group">
+        <label class="form-label">Domain Name * <span style="font-weight: 400; color: var(--text-muted);">(Pick existing or type a new Domain)</span></label>
+        <input type="text" id="newDomainName" list="existingDomainsList" class="form-control" required placeholder="e.g. Artificial Intelligence (AI), Robotics & Edge AI, Data Engineering" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Subdomain Name *</label>
+        <input type="text" id="newSubdomainName" class="form-control" required placeholder="e.g. Multimodal Agents, Audio & Speech AI, Apache Spark & Streaming" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Initial Frameworks / Concepts / Languages (Optional, comma-separated)</label>
+        <input type="text" id="newDomainInitialSkills" class="form-control" placeholder="e.g. SmolAgents, PydanticAI, DSPy" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description (Optional)</label>
+        <input type="text" id="newDomainDesc" class="form-control" placeholder="Short summary of this domain/subdomain" />
+      </div>
+      <button type="submit" id="domainSubmitBtn" class="btn btn-primary" style="width: 100%;">
+        Save Domain & Subdomain &rarr;
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Add New Technology / Framework / AI Concept -->
+<div id="createTechModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 10050; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
+  <div class="card" style="max-width: 520px; width: 92%; border-color: rgba(139, 92, 246, 0.45);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+      <div>
+        <h3 style="font-size: 1.22rem; color: #fff;">Add Framework, Language or AI Concept</h3>
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0;">Assign to any existing or brand-new Domain and Subdomain.</p>
+      </div>
       <button onclick="closeCreateTechModal()" style="background: none; border: none; color: #94a3b8; font-size: 1.3rem; cursor: pointer;">&times;</button>
     </div>
     <form onsubmit="handleCreateTechnology(event)">
-      <div class="form-group">
-        <label class="form-label">Technology Name *</label>
-        <input type="text" id="techName" class="form-control" required placeholder="e.g. Golang, Rust, Vue.js, GraphQL, PyTorch" />
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+        <div class="form-group">
+          <label class="form-label">Domain *</label>
+          <input type="text" id="techCategory" list="existingDomainsList" class="form-control" required placeholder="e.g. Artificial Intelligence (AI)" oninput="syncSubdomainSuggestions(this.value)" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Subdomain *</label>
+          <input type="text" id="techSubcategory" list="existingSubdomainsList" class="form-control" required placeholder="e.g. Hugging Face Ecosystem" />
+        </div>
       </div>
       <div class="form-group">
-        <label class="form-label">Category *</label>
-        <select id="techCategory" class="form-select" required>
-          <option value="Backend">Backend Language / Framework</option>
-          <option value="Frontend">Frontend UI Library</option>
-          <option value="Cloud & DevOps">Cloud & DevOps / Containers</option>
-          <option value="Cyber Security">Cyber Security & PenTesting</option>
-          <option value="Mobile">Mobile Application (iOS/Android)</option>
-          <option value="AI / ML">AI / Machine Learning / Deep Learning</option>
-          <option value="Database">Database & Feature Store</option>
-        </select>
+        <label class="form-label">Framework / Language / Concept Name *</label>
+        <input type="text" id="techName" class="form-control" required placeholder="e.g. Hugging Face Optimum, Tornado, Quart, Mojo" />
       </div>
       <div class="form-group">
         <label class="form-label">Description & Use Case</label>
         <input type="text" id="techDesc" class="form-control" placeholder="Brief description of application in CAC projects" />
       </div>
       <button type="submit" id="techSubmitBtn" class="btn btn-primary" style="width: 100%;">
-        Save Technology to Company Catalog &rarr;
+        Save to Domain & Subdomain Catalog &rarr;
       </button>
     </form>
   </div>
@@ -1097,48 +1262,55 @@
 
 <!-- Modal: Add Intern Role Track -->
 <div id="createInternRoleModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(8px);">
-  <div class="card" style="max-width: 520px; width: 90%; border-color: rgba(16, 185, 129, 0.4);">
+  <div class="card" style="max-width: 560px; width: 92%; border-color: rgba(16, 185, 129, 0.4);">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
       <div>
         <h3 style="font-size: 1.25rem; color: #fff;">Add Intern Specialization Role</h3>
-        <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0;">Define new intern track, domain, and required technology skills.</p>
+        <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0;">Define new intern track, domain, subdomain, and required technology skills.</p>
       </div>
       <button onclick="closeCreateInternRoleModal()" style="background: none; border: none; color: #94a3b8; font-size: 1.3rem; cursor: pointer;">&times;</button>
     </div>
     <form onsubmit="handleCreateInternRole(event)">
       <div class="form-group">
         <label class="form-label">Intern Role Title *</label>
-        <input type="text" id="irTitle" class="form-control" required placeholder="e.g. Python Backend Intern, Cyber Security Intern" />
+        <input type="text" id="irTitle" class="form-control" required placeholder="e.g. Hugging Face & LLM Intern, Django Backend Intern" />
       </div>
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+      <div style="display: grid; grid-template-columns: 1fr 1fr 90px; gap: 0.6rem;">
         <div class="form-group">
-          <label class="form-label">Technical Domain *</label>
-          <select id="irDomain" class="form-select" required>
-            <option value="Backend">Backend Engineering</option>
-            <option value="Frontend">Frontend Web Development</option>
-            <option value="Mobile">Mobile Application Development</option>
-            <option value="Cyber Security">Cyber Security & PenTesting</option>
-            <option value="Cloud & DevOps">Cloud & DevOps Engineering</option>
-            <option value="Data Science">Data Science & Analytics</option>
-            <option value="QA/Testing">QA & Test Automation</option>
-            <option value="AI / ML">AI / Machine Learning</option>
-          </select>
+          <label class="form-label">Domain *</label>
+          <input type="text" id="irDomain" list="existingDomainsList" class="form-control" required placeholder="Artificial Intelligence (AI)" />
         </div>
         <div class="form-group">
-          <label class="form-label">Duration (Months)</label>
+          <label class="form-label">Subdomain</label>
+          <input type="text" id="irSubdomain" list="existingSubdomainsList" class="form-control" placeholder="Large Language Models (LLMs)" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Months</label>
           <input type="number" id="irDuration" class="form-control" min="1" max="12" value="3" />
         </div>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Required Technologies (Select relevant)</label>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; max-height: 100px; overflow-y: auto; background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.5rem;">
-          {% for t in technologies %}
-          <label style="font-size: 0.78rem; color: #cbd5e1; display: flex; align-items: center; gap: 0.3rem; cursor: pointer;">
-            <input type="checkbox" name="irSkill" value="{{ t.name }}" />
-            {{ t.name }}
-          </label>
+        <label class="form-label">Required Technologies (Divided by Domain & Subdomain)</label>
+        <div style="max-height: 150px; overflow-y: auto; background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.55rem; display: flex; flex-direction: column; gap: 0.5rem;">
+          {% for dom_name, sub_map in domain_tree.items() %}
+          <div>
+            <div style="font-size: 0.76rem; font-weight: 800; color: #34d399;">{{ dom_name }}</div>
+            {% for sub_name, tech_list in sub_map.items() %}
+            <div style="margin-left: 0.35rem; margin-top: 0.2rem;">
+              <div style="font-size: 0.68rem; color: #22d3ee; font-weight: 700;">▸ {{ sub_name }}</div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; margin-top: 0.1rem;">
+                {% for t in tech_list %}
+                <label style="font-size: 0.75rem; color: #cbd5e1; display: flex; align-items: center; gap: 0.3rem; cursor: pointer;">
+                  <input type="checkbox" name="irSkill" value="{{ t.name }}" />
+                  {{ t.name }}
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
           {% endfor %}
         </div>
       </div>
@@ -1468,12 +1640,96 @@ async function handleDirectProjectCreate(e) {
   }
 }
 
-// Technology Management
+// Technology, Domain & Subdomain Management
+const CAC_DOMAIN_MAP = {{ domain_map_json|safe if domain_map_json is defined else '{}' }};
+
+function openCreateDomainModal() {
+  document.getElementById("createDomainModal").style.display = "flex";
+}
+function closeCreateDomainModal() {
+  document.getElementById("createDomainModal").style.display = "none";
+}
+
+async function handleCreateDomain(e) {
+  e.preventDefault();
+  const btn = document.getElementById("domainSubmitBtn");
+  btn.disabled = true;
+
+  const domain = document.getElementById("newDomainName").value.trim();
+  const subdomain = document.getElementById("newSubdomainName").value.trim();
+  const rawSkills = document.getElementById("newDomainInitialSkills").value.trim();
+  const description = document.getElementById("newDomainDesc").value.trim() || null;
+  const initial_skills = rawSkills ? rawSkills.split(",").map(s => s.trim()).filter(Boolean) : [];
+
+  try {
+    const res = await fetch("/api/v1/technologies/domains", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain, subdomain, description, initial_skills })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(`Domain '${domain}' -> Subdomain '${subdomain}' saved!`);
+      closeCreateDomainModal();
+      setTimeout(() => location.reload(), 650);
+    } else {
+      showToast(data.detail || "Error saving domain/subdomain", "error");
+      btn.disabled = false;
+    }
+  } catch (err) {
+    showToast("Network error saving domain/subdomain", "error");
+    btn.disabled = false;
+  }
+}
+
+function syncSubdomainSuggestions(domainVal) {
+  const listEl = document.getElementById("existingSubdomainsList");
+  if (!listEl) return;
+  const clean = (domainVal || "").trim();
+  const subs = CAC_DOMAIN_MAP[clean];
+  if (subs && subs.length) {
+    listEl.innerHTML = subs.map(s => `<option value="${s}"></option>`).join("");
+  }
+}
+
 function openCreateTechModal() {
+  document.getElementById("createTechModal").style.display = "flex";
+}
+function openCreateTechModalFor(domainName, subdomainName) {
+  document.getElementById("techCategory").value = domainName || "";
+  document.getElementById("techSubcategory").value = subdomainName || "";
+  syncSubdomainSuggestions(domainName);
   document.getElementById("createTechModal").style.display = "flex";
 }
 function closeCreateTechModal() {
   document.getElementById("createTechModal").style.display = "none";
+}
+
+function filterStaffSkills() {
+  const domFilter = (document.getElementById("staffSkillDomainFilter")?.value || "ALL");
+  const query = (document.getElementById("staffSkillSearch")?.value || "").trim().toLowerCase();
+
+  document.querySelectorAll(".staff-domain-block").forEach(domBlock => {
+    const domName = domBlock.getAttribute("data-domain");
+    if (domFilter !== "ALL" && domName !== domFilter) {
+      domBlock.style.display = "none";
+      return;
+    }
+    let anyDomainMatch = false;
+    domBlock.querySelectorAll(".staff-subdomain-block").forEach(subBlock => {
+      let anySubMatch = false;
+      subBlock.querySelectorAll(".staff-skill-item").forEach(item => {
+        const hay = item.getAttribute("data-search") || "";
+        const match = !query || hay.includes(query);
+        item.style.display = match ? "flex" : "none";
+        if (match) anySubMatch = true;
+      });
+      subBlock.style.display = anySubMatch || !query ? "" : "none";
+      if (anySubMatch || !query) anyDomainMatch = true;
+    });
+    domBlock.style.display = anyDomainMatch ? "" : "none";
+  });
 }
 
 async function handleCreateTechnology(e) {
@@ -1482,17 +1738,19 @@ async function handleCreateTechnology(e) {
   btn.disabled = true;
 
   const name = document.getElementById("techName").value.trim();
-  const category = document.getElementById("techCategory").value;
+  const category = document.getElementById("techCategory").value.trim();
+  const subcategory = document.getElementById("techSubcategory").value.trim() || "General";
   const description = document.getElementById("techDesc").value.trim();
 
   try {
     const res = await fetch("/api/v1/technologies/", {
       method: "POST",
+      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, category, description })
+      body: JSON.stringify({ name, category, subcategory, description })
     });
     if (res.ok) {
-      showToast(`Technology '${name}' added to catalog!`);
+      showToast(`'${name}' added under ${category} -> ${subcategory}!`);
       closeCreateTechModal();
       setTimeout(() => location.reload(), 700);
     } else {
@@ -1533,7 +1791,8 @@ async function handleCreateInternRole(e) {
   btn.disabled = true;
 
   const title = document.getElementById("irTitle").value.trim();
-  const domain = document.getElementById("irDomain").value;
+  const domain = document.getElementById("irDomain").value.trim();
+  const subdomain = (document.getElementById("irSubdomain")?.value || "").trim() || null;
   const duration_months = parseInt(document.getElementById("irDuration").value) || 3;
   const description = document.getElementById("irDesc").value.trim();
 
@@ -1545,8 +1804,9 @@ async function handleCreateInternRole(e) {
   try {
     const res = await fetch("/api/v1/technologies/intern-roles", {
       method: "POST",
+      credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, domain, duration_months, description, required_skills })
+      body: JSON.stringify({ title, domain, subdomain, duration_months, description, required_skills })
     });
     if (res.ok) {
       showToast(`Intern Role Track '${title}' created successfully!`);

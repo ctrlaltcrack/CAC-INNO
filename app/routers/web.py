@@ -16,7 +16,7 @@ from app.models.ai import AIAgent, KnowledgeBase, KBDocument, AIUsageLog
 from app.models.intern import InternBatch, InternTask, InternSubmission
 from app.models.audit import AuditLog
 from app.models.user import User, Role
-from app.models.technology import Technology, InternRoleTrack
+from app.models.technology import Technology, TechnologyDomain, InternRoleTrack
 
 router = APIRouter(tags=["Web Pages"])
 templates = Jinja2Templates(directory="app/templates")
@@ -194,8 +194,45 @@ def admin_portal(request: Request, db: Session = Depends(get_db), user: User = D
     audit_logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(15).all()
     all_users = db.query(User).order_by(User.id.desc()).all()
     roles = db.query(Role).all()
-    technologies = db.query(Technology).filter(Technology.is_active == True).order_by(Technology.category.asc(), Technology.name.asc()).all()
+    technologies = (
+        db.query(Technology)
+        .filter(Technology.is_active == True)
+        .order_by(Technology.category.asc(), Technology.subcategory.asc(), Technology.name.asc())
+        .all()
+    )
+    tech_domains = (
+        db.query(TechnologyDomain)
+        .filter(TechnologyDomain.is_active == True)
+        .order_by(TechnologyDomain.domain.asc(), TechnologyDomain.subdomain.asc())
+        .all()
+    )
     intern_roles = db.query(InternRoleTrack).filter(InternRoleTrack.is_active == True).order_by(InternRoleTrack.id.asc()).all()
+
+    preferred_domain_order = [
+        "Artificial Intelligence (AI)",
+        "Python Ecosystem",
+        "Web & Backend Frameworks",
+        "Programming Languages",
+        "Frontend & Mobile Frameworks",
+        "Databases & Vector Stores",
+        "Cloud, DevOps & MLOps",
+        "Cyber Security",
+    ]
+    raw_tree = {}
+    for td in tech_domains:
+        d_key = (td.domain or "General").strip()
+        s_key = (td.subdomain or "General").strip()
+        raw_tree.setdefault(d_key, {}).setdefault(s_key, [])
+    for t in technologies:
+        d_key = (t.category or "General").strip()
+        s_key = (t.subcategory or "General").strip()
+        raw_tree.setdefault(d_key, {}).setdefault(s_key, []).append(t)
+
+    ordered_domains = [d for d in preferred_domain_order if d in raw_tree] + sorted(
+        d for d in raw_tree.keys() if d not in preferred_domain_order
+    )
+    domain_tree = {d: dict(sorted(raw_tree[d].items(), key=lambda kv: kv[0])) for d in ordered_domains}
+    domain_map_json = json.dumps({d: list(subs.keys()) for d, subs in domain_tree.items()})
 
     return templates.TemplateResponse(
         request=request,
@@ -218,6 +255,9 @@ def admin_portal(request: Request, db: Session = Depends(get_db), user: User = D
             "all_users": all_users,
             "roles": roles,
             "technologies": technologies,
+            "tech_domains": tech_domains,
+            "domain_tree": domain_tree,
+            "domain_map_json": domain_map_json,
             "intern_roles": intern_roles
         }
     )
