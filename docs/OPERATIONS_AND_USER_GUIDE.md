@@ -75,9 +75,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 ### 4. Initial Executive Setup & User Provisioning
 
-When launching with a fresh database, root executive accounts are pre-configured:
-- **Super Admin**: `admin@cac-innovations.com` / `Admin@123456` (Admin Console: `/admin`)
-- **Executive CEO**: `ceo@cac-innovations.com` / `Ceo@123456` (Dedicated Gateway: `/ceo`)
+When launching with a fresh database, root administrative accounts are initialized locally via `app/database/init_db.py`. For security, administrative emails and passwords are kept strictly in private local documentation / environment configuration and are never published to GitHub.
 
 #### Executive CEO Security & Standard Portal Governance:
 - **Dedicated CEO Gateway**: Executive Leadership must log in exclusively at [`http://127.0.0.1:8000/ceo`](http://127.0.0.1:8000/ceo).
@@ -251,7 +249,7 @@ python reset_db.py
 ```
 This utility:
 - Truncates all transactional tables (`tasks`, `projects`, `clients`, `enquiries`, `invoices`, `intern_submissions`, `audit_logs`).
-- Preserves the root Super Admin (`admin@cac-innovations.com`).
+- Preserves only the root administrative accounts.
 - Preserves foundational role definitions and service catalog templates.
 - Performs an SQLite `VACUUM` to reclaim disk space.
 

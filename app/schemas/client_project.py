@@ -95,7 +95,7 @@ class DirectProjectCreate(BaseModel):
     client_name: str
     manager_id: Optional[int] = None
     tech_stack: List[str] = []
-    budget: Optional[str] = "$25,000"
+    budget: Optional[str] = "₹50,000"
     target_delivery_date: Optional[datetime] = None
     description: Optional[str] = None
     repo_url: Optional[str] = None

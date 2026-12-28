@@ -144,11 +144,12 @@ def login_json(
 
     response.set_cookie(
         key="access_token",
-        value=f"Bearer {access_token}",
+        value=access_token,
         httponly=True,
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
         samesite="lax",
-        secure=False
+        secure=request.url.scheme == "https"
     )
 
     # Private Audit Log: Records user authentication invisibly for CEO view
@@ -186,7 +187,7 @@ def get_private_ceo_audit_logs(
 
 @router.post("/logout")
 def logout(response: Response):
-    response.delete_cookie(key="access_token")
+    response.delete_cookie(key="access_token", path="/")
     return {"message": "Logged out successfully"}
 
 @router.get("/me", response_model=UserOut)

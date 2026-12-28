@@ -384,6 +384,7 @@ def init_database(seed_demo: bool = False):
                 "intelligent agents, and automation systems that help organizations improve customer experience, "
                 "streamline operations, and make better use of their data. "
                 "Our three delivery pillars are AI Solutions & Services, AI Products & Innovation, and Research, Development & Training. "
+                "Service packages start from ₹5,000 up to ₹10,00,000 depending on project scope and enterprise complexity. "
                 "We provide full lifecycle project delivery: lead generation -> project execution -> quality review -> client delivery -> support."
             )
             doc2_content = (

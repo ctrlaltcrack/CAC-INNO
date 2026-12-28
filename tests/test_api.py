@@ -111,12 +111,13 @@ def test_ceo_portal_strict_isolation():
         json={"email": "ceo@cac-innovations.com", "password": "Ceo@123456", "is_ceo_portal": True}
     )
     assert ceo_login.status_code == 200
-    ceo_token = ceo_login.json()["access_token"]
-    client.cookies.clear()
+    assert " " not in ceo_login.cookies.get("access_token", "")
 
-    ceo_page_as_ceo = client.get("/ceo", headers={"Authorization": f"Bearer {ceo_token}"})
-    assert ceo_page_as_ceo.status_code == 200
-    assert "Executive Project Finalization Gateway" in ceo_page_as_ceo.text
+    # Verify browser cookie alone authenticates /ceo without Authorization header
+    ceo_page_via_cookie = client.get("/ceo")
+    assert ceo_page_via_cookie.status_code == 200
+    assert "Executive Project Finalization Gateway" in ceo_page_via_cookie.text
+    client.cookies.clear()
 
 
 def test_manager_quick_add_project_without_preexisting_client():

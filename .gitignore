@@ -7,5 +7,7 @@
 *.db-shm
 *.zip
 .env
+*.local.md
+LOCAL_CREDENTIALS.md
 .venv/
 venv/

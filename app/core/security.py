@@ -39,11 +39,12 @@ def get_token_from_request(request: Request) -> Optional[str]:
     # Check Authorization header first
     auth_header = request.headers.get("Authorization")
     if auth_header and auth_header.startswith("Bearer "):
-        return auth_header.split(" ")[1]
-    # Check cookies
+        return auth_header.split(" ", 1)[1].strip()
+    # Check cookies (supports both raw JWT and legacy quoted "Bearer <jwt>" cookies)
     cookie_token = request.cookies.get("access_token")
     if cookie_token:
-        if cookie_token.startswith("Bearer "):
-            return cookie_token.split(" ")[1]
-        return cookie_token
+        cleaned = cookie_token.strip().strip('"')
+        if cleaned.startswith("Bearer "):
+            return cleaned.split(" ", 1)[1].strip()
+        return cleaned
     return None

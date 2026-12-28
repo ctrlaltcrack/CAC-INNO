@@ -85,14 +85,15 @@ class CACInternalEngine(AIProvider):
                 f"is currently at Phase 3 (65% Complete). Phase 1 and Phase 2 deliverables have been reviewed and approved. "
                 f"You can review active milestones or submit support tickets directly through this dashboard."
             )
-        elif any(w in query_lower for w in ["pricing", "cost", "budget", "quote"]):
+        elif any(w in query_lower for w in ["pricing", "cost", "budget", "quote", "rupee", "inr", "price"]):
             reply = (
-                "**CTRL ALT CRAC INNOVATIONS Pricing & Engagement Model:**\n\n"
-                "We provide modular and scalable AI solution packages:\n"
-                "1. **AI Integration Starter ($5k - $15k)**: Turnkey Website Assistant, custom RAG knowledge ingestion, embed widget, and fast API integration.\n"
-                "2. **Custom AI Application ($15k - $45k)**: Full-stack FastAPI + React/Jinja architecture, custom PyTorch/TensorFlow models, pipeline fine-tuning, and admin consoles.\n"
-                "3. **Enterprise Autonomous Agents ($40k+)**: Multi-agent orchestration, approval gates, ERP/CRM tool execution, and continuous evaluation.\n\n"
-                "Would you like us to generate an exact proposal estimate for your requirements?"
+                "**CTRL ALT CRAC INNOVATIONS Pricing & Engagement Model (₹5,000 – ₹10,00,000):**\n\n"
+                "Our AI & software services start from **₹5,000** up to **₹10,00,000** depending on scope:\n"
+                "1. **Starter AI & Automation (₹5,000 – ₹25,000)**: Website AI chatbot integration, basic workflow scripts, prompt pipelines, and rapid prototypes.\n"
+                "2. **Growth RAG & ML Pipelines (₹25,000 – ₹1,00,000)**: Custom RAG document intelligence, citation-backed search, and domain ML/vision modules.\n"
+                "3. **Professional Full-Stack AI Applications (₹1,00,000 – ₹3,50,000)**: End-to-end FastAPI platforms, role-based portals, custom PyTorch models, and database integration.\n"
+                "4. **Enterprise Autonomous Systems (₹3,50,000 – ₹10,00,000)**: Multi-agent orchestration, human-in-the-loop governance gates, security/telemetry analytics, and dedicated SLA delivery.\n\n"
+                "Would you like us to prepare a tailored proposal within your target budget?"
             )
         elif rag_context:
             reply = (

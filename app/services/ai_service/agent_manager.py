@@ -17,17 +17,21 @@ class AgentManager:
         if tool_name == "calculate_estimate":
             scope = args.get("scope", "starter").lower()
             complexity = args.get("complexity", "standard").lower()
-            base = 8000
-            if "custom" in scope or "app" in scope:
-                base = 25000
+            low, high = 5000, 25000
+            if "rag" in scope or "vision" in scope or "ml" in scope:
+                low, high = 25000, 100000
+            elif "custom" in scope or "app" in scope:
+                low, high = 100000, 350000
             elif "enterprise" in scope or "agent" in scope:
-                base = 45000
+                low, high = 350000, 1000000
             if complexity == "high":
-                base = int(base * 1.5)
+                low = min(int(low * 1.5), 750000)
+                high = min(int(high * 1.5), 1000000)
             return {
                 "success": True,
-                "estimated_range": f"${base:,} - ${int(base * 1.35):,}",
-                "typical_timeline": "4 - 8 weeks",
+                "estimated_range": f"₹{low:,} - ₹{high:,}",
+                "service_band": "₹5,000 - ₹10,00,000",
+                "typical_timeline": "1 - 8 weeks",
                 "recommended_stack": "FastAPI + SQLite/PostgreSQL + PyTorch/Transformers"
             }
             

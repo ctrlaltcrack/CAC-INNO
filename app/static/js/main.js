@@ -118,6 +118,7 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         const res = await fetch("/api/v1/auth/login", {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email,
@@ -126,13 +127,18 @@ document.addEventListener("DOMContentLoaded", () => {
           })
         });
 
-        const data = await res.json();
+        let data = {};
+        try {
+          data = await res.json();
+        } catch (_) {
+          data = { detail: `Server returned status ${res.status}` };
+        }
 
         if (res.ok) {
           showToast("Executive session authorized! Loading Executive Command Center...");
           setTimeout(() => {
-            window.location.reload();
-          }, 600);
+            window.location.href = "/ceo";
+          }, 400);
         } else {
           showToast(data.detail || "Executive authorization failed", "error");
           btn.disabled = false;

@@ -7,10 +7,19 @@ class CRMService:
     @staticmethod
     def calculate_lead_score(enquiry_data: EnquiryCreate) -> int:
         score = 40
-        # High-intent indicators
-        if enquiry_data.budget and enquiry_data.budget in ["$25k - $50k", "$50k - $100k", "$100k+"]:
+        # High-intent indicators (supports INR ₹5,000 - ₹10,00,000 tiers and legacy ranges)
+        high_tiers = {
+            "₹1,00,000 - ₹3,50,000",
+            "₹3,50,000 - ₹10,00,000",
+            "$25k - $50k",
+            "$30k - $75k",
+            "$50k - $100k",
+            "$75k+",
+            "$100k+",
+        }
+        if enquiry_data.budget and enquiry_data.budget in high_tiers:
             score += 25
-        elif enquiry_data.budget and enquiry_data.budget != "Under $5k":
+        elif enquiry_data.budget and enquiry_data.budget not in {"Under ₹5,000", "Under $5k"}:
             score += 15
         
         if enquiry_data.company and len(enquiry_data.company.strip()) > 2:

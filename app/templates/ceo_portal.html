@@ -14,9 +14,9 @@
       <div class="card" style="border-color: rgba(245, 158, 11, 0.4); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7); background: linear-gradient(180deg, rgba(30, 27, 75, 0.5) 0%, rgba(15, 23, 42, 0.8) 100%);">
         
         <div style="text-align: center; margin-bottom: 2rem;">
-          <div style="display: inline-flex; align-items: center; justify-content: center; width: 68px; height: 68px; border-radius: 16px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.5); margin-bottom: 1rem;">
+          <!-- <div style="display: inline-flex; align-items: center; justify-content: center; width: 68px; height: 68px; border-radius: 16px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.5); margin-bottom: 1rem;">
             <span style="font-size: 2rem;">👑</span>
-          </div>
+          </div> -->
           <div style="display: flex; gap: 0.5rem; justify-content: center; margin-bottom: 0.5rem;">
             <span class="badge" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4);">
               Executive Gateway
@@ -24,15 +24,15 @@
             <span class="badge badge-purple">Chief Executive Officer</span>
           </div>
           <h2 style="font-size: 1.8rem; color: #fff; margin: 0.25rem 0;">Executive CEO Portal</h2>
-          <p style="color: var(--text-muted); font-size: 0.88rem; line-height: 1.6;">
+          <!-- <p style="color: var(--text-muted); font-size: 0.88rem; line-height: 1.6;">
             Dedicated, isolated leadership gateway for executive oversight, firm strategy, and security governance.
-          </p>
+          </p> -->
         </div>
 
         <form id="cac-ceo-login-form">
           <div class="form-group">
             <label class="form-label">CEO Email Address *</label>
-            <input type="email" id="ceoEmail" class="form-control" required placeholder="ceo@cac-innovations.com" style="border-color: rgba(245, 158, 11, 0.3);" />
+            <input type="email" id="ceoEmail" class="form-control" required placeholder="••••••••••••" style="border-color: rgba(245, 158, 11, 0.3);" />
           </div>
 
           <div class="form-group">
@@ -85,7 +85,7 @@
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 2.5rem;">
       <div class="card" style="padding: 1.25rem; border-color: rgba(245, 158, 11, 0.4);">
         <div style="font-size: 0.75rem; text-transform: uppercase; color: #fbbf24; font-weight: 700;">Gross Deal Pipeline</div>
-        <div style="font-size: 1.8rem; font-weight: 800; color: #fff; margin: 0.35rem 0;">${{ "{:,.2f}".format(total_pipeline_val) }}</div>
+        <div style="font-size: 1.8rem; font-weight: 800; color: #fff; margin: 0.35rem 0;">₹{{ "{:,.2f}".format(total_pipeline_val) }}</div>
         <div style="font-size: 0.75rem; color: var(--text-muted);">{{ enquiries|length }} inbound briefs & active projects</div>
       </div>
 
@@ -138,7 +138,7 @@
             <tr>
               <td style="font-weight: 700; color: #fff;">{{ p.title }}</td>
               <td><span class="badge badge-purple">{{ p.client.name if p.client else 'Direct' }}</span></td>
-              <td style="color: #34d399; font-weight: 700;">{{ p.budget or '$35,000' }}</td>
+              <td style="color: #34d399; font-weight: 700;">{{ p.budget or '₹50,000' }}</td>
               <td>
                 {% if p.is_finalized %}
                   <span class="badge badge-green">✓ Finalized</span>
@@ -264,49 +264,4 @@
 
   </div>
 </section>
-{% endblock %}
-
-{% block extra_scripts %}
-<script>
-if (document.getElementById("cac-ceo-login-form")) {
-  document.getElementById("cac-ceo-login-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById("ceoSubmitBtn");
-    btn.disabled = true;
-    btn.innerText = "Authorizing Executive Session...";
-
-    const email = document.getElementById("ceoEmail").value.trim();
-    const password = document.getElementById("ceoPassword").value;
-
-    try {
-      const res = await fetch("/api/v1/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          password,
-          is_ceo_portal: true
-        })
-      });
-
-      const data = await res.json();
-
-      if (res.ok) {
-        showToast("Executive session authorized! Loading Executive Command Center...");
-        setTimeout(() => {
-          window.location.reload();
-        }, 600);
-      } else {
-        showToast(data.detail || "Executive authorization failed", "error");
-        btn.disabled = false;
-        btn.innerText = "Authorize Executive Session →";
-      }
-    } catch(err) {
-      showToast("Network error during authorization", "error");
-      btn.disabled = false;
-      btn.innerText = "Authorize Executive Session →";
-    }
-  });
-}
-</script>
 {% endblock %}
