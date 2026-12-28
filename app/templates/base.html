@@ -44,10 +44,9 @@
         <li class="nav-cta-item">
           <div class="nav-cta" id="navCta">
             {% if user and user.role %}
-              {% if user.role.name == 'super_admin' %}
+              {% if is_ceo_account(user) %}
                 <a href="/ceo" class="btn btn-secondary btn-sm" style="border-color: #f59e0b; color: #fbbf24;">👑 CEO Portal</a>
-                <a href="/admin" class="btn btn-secondary btn-sm">Admin Portal</a>
-              {% elif user.role.name == 'admin' %}
+              {% elif user.role.name in ['super_admin', 'admin'] %}
                 <a href="/admin" class="btn btn-secondary btn-sm">Admin Portal</a>
               {% elif user.role.name == 'manager' %}
                 <a href="/manager" class="btn btn-secondary btn-sm" style="border-color: #f59e0b; color: #fbbf24;">Manager Portal</a>
@@ -70,10 +69,9 @@
       <!-- Desktop CTA Container -->
       <div class="nav-cta" id="navCta">
         {% if user and user.role %}
-          {% if user.role.name == 'super_admin' %}
+          {% if is_ceo_account(user) %}
             <a href="/ceo" class="btn btn-secondary btn-sm" style="border-color: #f59e0b; color: #fbbf24;">👑 CEO Portal</a>
-            <a href="/admin" class="btn btn-secondary btn-sm">Admin Portal</a>
-          {% elif user.role.name == 'admin' %}
+          {% elif user.role.name in ['super_admin', 'admin'] %}
             <a href="/admin" class="btn btn-secondary btn-sm">Admin Portal</a>
           {% elif user.role.name == 'manager' %}
             <a href="/manager" class="btn btn-secondary btn-sm" style="border-color: #f59e0b; color: #fbbf24;">Manager Portal</a>

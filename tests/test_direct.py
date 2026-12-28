@@ -14,31 +14,75 @@ from app.routers import services, industries, portfolio
 
 @pytest.fixture(scope="function")
 def db():
-    init_database(seed_demo=True)
+    init_database()
     session = SessionLocal()
     try:
         yield session
     finally:
         session.close()
 
+
+def _ensure_team_users(db):
+    """Provision Manager, Developer, and Intern via Admin workflow if not yet created in this test run."""
+    from unittest.mock import MagicMock
+    from app.routers.auth import create_employee_credentials
+    from app.schemas.user import UserCreate
+
+    admin = db.query(User).filter(User.email == "admin@cac-innovations.com").first()
+    req_mock = MagicMock()
+    req_mock.client.host = "127.0.0.1"
+
+    specs = [
+        ("Alex Mercer", "manager@cac-innovations.com", "Manager@123456", "manager", "Engineering Manager", "Delivery"),
+        (" Jordan Vance", "dev@cac-innovations.com", "Dev@123456", "employee", "Senior AI Engineer", "Engineering"),
+        ("Maya Lin", "intern@cac-innovations.com", "Intern@123456", "intern", "AI Fellow Intern", "R&D Fellowship"),
+    ]
+    users = {}
+    for full_name, email, pwd, role_name, title, dept in specs:
+        existing = db.query(User).filter(User.email == email).first()
+        if not existing:
+            existing = create_employee_credentials(
+                UserCreate(
+                    full_name=full_name.strip(),
+                    email=email,
+                    password=pwd,
+                    role_name=role_name,
+                    title=title,
+                    department=dept,
+                    skills=["Python", "FastAPI"],
+                ),
+                req_mock,
+                db,
+                admin,
+            )
+        users[role_name] = existing
+    return admin, users["manager"], users["employee"], users["intern"]
+
+
+def test_database_url_normalization():
+    """Verify Render postgres:// and postgresql:// URLs normalize to postgresql+psycopg://"""
+    from app.database.session import normalize_database_url
+
+    assert normalize_database_url("postgres://u:p@host:5432/db") == "postgresql+psycopg://u:p@host:5432/db"
+    assert normalize_database_url("postgresql://u:p@host:5432/db") == "postgresql+psycopg://u:p@host:5432/db"
+    assert normalize_database_url("postgresql+psycopg://u:p@host:5432/db") == "postgresql+psycopg://u:p@host:5432/db"
+    assert normalize_database_url("sqlite:///./cac_innovations.db") == "sqlite:///./cac_innovations.db"
+
+
 def test_six_roles_and_users(db):
-    """Verify that all 6 roles and associated test users exist"""
+    """Verify that all 6 roles and the 2 root executive/admin accounts exist cleanly"""
     roles = [r.name for r in db.query(Role).all()]
     expected_roles = ["super_admin", "admin", "manager", "employee", "intern", "client"]
     for er in expected_roles:
         assert er in roles, f"Role {er} is missing"
 
-    manager = db.query(User).filter(User.email == "manager@cac-innovations.com").first()
-    assert manager is not None
-    assert manager.role.name == "manager"
+    admin = db.query(User).filter(User.email == "admin@cac-innovations.com").first()
+    assert admin is not None
+    assert admin.role.name == "super_admin"
 
-    dev = db.query(User).filter(User.email == "dev@cac-innovations.com").first()
-    assert dev is not None
-    assert dev.role.name == "employee"
-
-    intern = db.query(User).filter(User.email == "intern@cac-innovations.com").first()
-    assert intern is not None
-    assert intern.role.name == "intern"
+    ceo = db.query(User).filter(User.email == "ceo@cac-innovations.com").first()
+    assert ceo is not None
+    assert ceo.role.name == "super_admin"
 
 def test_lead_generation_and_scoring(db):
     """Verify inbound lead creation and automatic AI qualification scoring"""
@@ -58,10 +102,21 @@ def test_lead_generation_and_scoring(db):
     assert enquiry.status in ["qualified", "new_enquiry"]
 
 def test_lead_conversion_to_client_and_project(db):
-    """Verify 1-click conversion from won lead to client & project with manager assignment"""
+    """Verify 1-click conversion from won lead to client & project, CEO finalization, and manager assignment"""
+    admin, manager, _, _ = _ensure_team_users(db)
+    ceo = db.query(User).filter(User.email == "ceo@cac-innovations.com").first()
     lead = db.query(Enquiry).filter(Enquiry.company == "BioTech Systems").first()
-    manager = db.query(User).filter(User.email == "manager@cac-innovations.com").first()
-    admin = db.query(User).filter(User.email == "admin@cac-innovations.com").first()
+    if not lead:
+        lead = CRMService.create_enquiry(db, EnquiryCreate(
+            name="Elena Rostova",
+            email="elena@biotech-systems.com",
+            company="BioTech Systems",
+            industry="Healthcare",
+            service_interest="RAG & Enterprise Document Intelligence",
+            budget="$30k - $75k",
+            timeline="Immediate (1-2 weeks)",
+            message="We need a tenant-isolated RAG pipeline to search proprietary clinical research protocols."
+        ))
 
     req = ConvertLeadRequest(
         lead_id=lead.id,
@@ -71,15 +126,33 @@ def test_lead_conversion_to_client_and_project(db):
     )
     project = ProjectWorkflowService.convert_lead_to_client_and_project(db, req, admin)
     assert project.id is not None
-    assert project.manager_id == manager.id
     assert project.client.name == "BioTech Systems"
     assert lead.status == "won"
+    assert project.is_finalized is False
+    assert project.manager_id is None
+
+    # CEO finalizes project, enabling Admin to assign Manager
+    ProjectWorkflowService.ceo_finalize_project(db, project.id, ceo)
+    ProjectWorkflowService.assign_client_manager(db, project.client_id, manager.id, admin)
+    db.refresh(project)
+    assert project.is_finalized is True
+    assert project.manager_id == manager.id
 
 def test_task_lifecycle_workflow(db):
-    """Verify task assignment -> submit with PR link -> manager approval flow"""
-    manager = db.query(User).filter(User.email == "manager@cac-innovations.com").first()
-    intern = db.query(User).filter(User.email == "intern@cac-innovations.com").first()
-    project = db.query(Project).first()
+    """Verify CEO-finalized project -> task assignment -> submit with PR link -> manager approval flow"""
+    _, manager, _, intern = _ensure_team_users(db)
+    ceo = db.query(User).filter(User.email == "ceo@cac-innovations.com").first()
+    project = db.query(Project).filter(Project.manager_id == manager.id, Project.is_finalized == True).first()
+    if not project:
+        client = Client(name="Lifecycle Client", code="TEST-LIFE", industry="AI", manager_id=manager.id)
+        db.add(client)
+        db.commit()
+        db.refresh(client)
+        project = Project(client_id=client.id, manager_id=manager.id, title="Lifecycle Project", status="in_progress")
+        db.add(project)
+        db.commit()
+        db.refresh(project)
+        ProjectWorkflowService.ceo_finalize_project(db, project.id, ceo)
 
     # 1. Manager assigns task to Intern
     task_in = TaskCreate(
@@ -194,7 +267,7 @@ def test_ceo_portal_and_security_alerts(db):
         login_json(ceo_req_1, res_mock, req_mock, db)
     assert exc_info1.value.status_code == 403
     assert "WARNING:" in exc_info1.value.detail
-    assert "Attempt 1 of 2" in exc_info1.value.detail
+    assert "Executive Leadership must log in via /ceo" in exc_info1.value.detail
 
     # 2. 2nd attempt using CEO credentials on standard portal (/login) -> ALERTS & BLOCKS
     with pytest.raises(HTTPException) as exc_info2:
@@ -213,7 +286,18 @@ def test_ceo_portal_and_security_alerts(db):
     assert token_res.access_token is not None
     assert token_res.user.email == "ceo@cac-innovations.com"
 
+    # 3b. Super Admin blocked from dedicated CEO Portal (/ceo)
+    admin_on_ceo_req = LoginRequest(
+        email="admin@cac-innovations.com",
+        password="Admin@123456",
+        is_ceo_portal=True
+    )
+    with pytest.raises(HTTPException) as exc_admin_ceo:
+        login_json(admin_on_ceo_req, res_mock, req_mock, db)
+    assert exc_admin_ceo.value.status_code == 403
+
     # 4. Role Type Selection verification:
+    _ensure_team_users(db)
     # A regular user (intern) trying to select 'manager' -> Role Mismatch
     intern_req_mismatch = LoginRequest(
         email="intern@cac-innovations.com",
@@ -323,10 +407,8 @@ def test_admin_assigns_client_to_manager_and_manager_assigns_tasks(db):
     from app.routers.projects import assign_client_manager_endpoint, assign_new_task, submit_task, review_task
     from app.schemas.client_project import AssignClientManagerRequest, TaskCreate, TaskSubmit, TaskReview
     
-    admin = db.query(User).filter(User.email == "admin@cac-innovations.com").first()
-    manager = db.query(User).filter(User.email == "manager@cac-innovations.com").first()
-    dev = db.query(User).filter(User.email == "dev@cac-innovations.com").first()
-    intern = db.query(User).filter(User.email == "intern@cac-innovations.com").first()
+    admin, manager, dev, intern = _ensure_team_users(db)
+    ceo = db.query(User).filter(User.email == "ceo@cac-innovations.com").first()
     
     # Create test client and project
     client = db.query(Client).filter(Client.code == "TEST-ACME").first()
@@ -342,6 +424,9 @@ def test_admin_assigns_client_to_manager_and_manager_assigns_tasks(db):
         db.add(project)
         db.commit()
         db.refresh(project)
+
+    # 0. CEO finalizes project before Admin assigns the Client to the Manager
+    ProjectWorkflowService.ceo_finalize_project(db, project.id, ceo)
 
     # 1. Admin assigns the Client to the Manager
     res_client = assign_client_manager_endpoint(client.id, AssignClientManagerRequest(manager_id=manager.id), db, admin)

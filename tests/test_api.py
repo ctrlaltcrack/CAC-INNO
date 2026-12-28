@@ -88,3 +88,51 @@ def test_auth_login():
     data = response.json()
     assert "access_token" in data
     assert data["user"]["email"] == "admin@cac-innovations.com"
+
+
+def test_ceo_portal_strict_isolation():
+    """Verify Super Admin is not authenticated as CEO on /ceo, while CEO is"""
+    client.cookies.clear()
+    admin_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@cac-innovations.com", "password": "Admin@123456", "login_type": "admin"}
+    )
+    assert admin_login.status_code == 200
+    admin_token = admin_login.json()["access_token"]
+    client.cookies.clear()
+
+    ceo_page_as_admin = client.get("/ceo", headers={"Authorization": f"Bearer {admin_token}"})
+    assert ceo_page_as_admin.status_code == 200
+    assert "Authorize Executive Session" in ceo_page_as_admin.text
+    assert "Executive Project Finalization Gateway" not in ceo_page_as_admin.text
+
+    ceo_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "ceo@cac-innovations.com", "password": "Ceo@123456", "is_ceo_portal": True}
+    )
+    assert ceo_login.status_code == 200
+    ceo_token = ceo_login.json()["access_token"]
+    client.cookies.clear()
+
+    ceo_page_as_ceo = client.get("/ceo", headers={"Authorization": f"Bearer {ceo_token}"})
+    assert ceo_page_as_ceo.status_code == 200
+    assert "Executive Project Finalization Gateway" in ceo_page_as_ceo.text
+
+
+def test_manager_quick_add_project_without_preexisting_client():
+    """Verify POST /manager/projects/add safely resolves or creates a client without failing on client_id=1"""
+    admin_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@cac-innovations.com", "password": "Admin@123456", "login_type": "admin"}
+    )
+    token = admin_login.json()["access_token"]
+    resp = client.post(
+        "/manager/projects/add",
+        data={"title": "Internal R&D Evaluation Harness", "description": "Automated benchmark runner"},
+        headers={"Authorization": f"Bearer {token}"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    assert "/manager?success=ProjectCreated" in resp.headers["location"]
+    client.cookies.clear()
+

@@ -1,10 +1,12 @@
 import json
+from typing import Optional
 from fastapi import APIRouter, Request, Depends, HTTPException, Form, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.core.permissions import get_current_user_optional
+from app.routers.auth import is_ceo_account
 from app.models.content import Service, Industry, PortfolioProject, Enquiry
 from app.models.client_project import (
     Client, Project, Milestone, Task, TaskComment,
@@ -28,6 +30,7 @@ def from_json(val):
         return [val]
 
 templates.env.filters["from_json"] = from_json
+templates.env.globals["is_ceo_account"] = is_ceo_account
 
 @router.get("/", response_class=HTMLResponse)
 def index(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user_optional)):
@@ -87,6 +90,8 @@ def contact_page(request: Request, db: Session = Depends(get_db), user: User = D
 @router.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, user: User = Depends(get_current_user_optional)):
     if user and user.role:
+        if is_ceo_account(user):
+            return RedirectResponse(url="/ceo")
         if user.role.name in ["super_admin", "admin"]:
             return RedirectResponse(url="/admin")
         elif user.role.name == "manager":
@@ -103,6 +108,8 @@ def login_page(request: Request, user: User = Depends(get_current_user_optional)
 def portal_redirect(user: User = Depends(get_current_user_optional)):
     if not user or not user.role:
         return RedirectResponse(url="/login")
+    if is_ceo_account(user):
+        return RedirectResponse(url="/ceo")
     role = user.role.name
     if role in ["super_admin", "admin"]:
         return RedirectResponse(url="/admin")
@@ -119,11 +126,7 @@ def portal_redirect(user: User = Depends(get_current_user_optional)):
 # 0. Dedicated Executive CEO Portal
 @router.get("/ceo", response_class=HTMLResponse)
 def ceo_portal(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user_optional)):
-    is_authenticated_ceo = False
-    if user and user.role and user.role.name == "super_admin":
-        is_authenticated_ceo = True
-    elif user and user.title and ("ceo" in user.title.lower() or "chief executive" in user.title.lower()):
-        is_authenticated_ceo = True
+    is_authenticated_ceo = is_ceo_account(user)
 
     enquiries = db.query(Enquiry).order_by(Enquiry.created_at.desc()).all()
     clients = db.query(Client).all()
@@ -236,26 +239,43 @@ def add_project_from_website(
     request: Request,
     title: str = Form(...),
     description: str = Form(...),
+    client_id: Optional[int] = Form(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user_optional)
 ):
     if not user or not user.role or user.role.name not in ["super_admin", "admin", "manager"]:
         return RedirectResponse(url="/login?msg=Unauthorized", status_code=status.HTTP_303_SEE_OTHER)
 
-    # Instantiate model with website form input values
+    target_client = None
+    if client_id:
+        target_client = db.query(Client).filter(Client.id == client_id).first()
+    if not target_client and user.role.name == "manager":
+        target_client = db.query(Client).filter(Client.manager_id == user.id).first()
+    if not target_client:
+        target_client = db.query(Client).first()
+    if not target_client:
+        target_client = Client(
+            name="Internal Initiatives",
+            code="CAC-INTERNAL",
+            industry="Technology",
+            manager_id=user.id if user.role.name == "manager" else None,
+        )
+        db.add(target_client)
+        db.commit()
+        db.refresh(target_client)
+
     new_project = Project(
-        client_id=1,  
+        client_id=target_client.id,
+        manager_id=user.id if user.role.name == "manager" else target_client.manager_id,
         title=title,
         description=description,
-        status="active"
+        status="in_progress"
     )
 
-    # Permanently store changes into cac_innovations.db
     db.add(new_project)
     db.commit()
     db.refresh(new_project)
 
-    # Redirect back to portal so Jinja2 re-renders with the newly saved database records
     return RedirectResponse(url="/manager?success=ProjectCreated", status_code=status.HTTP_303_SEE_OTHER)
 
 # 3. Employee / Developer Portal

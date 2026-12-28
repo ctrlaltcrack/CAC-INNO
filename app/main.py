@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,12 +9,18 @@ from app.routers import (
     clients, projects, agents, knowledge_bases, interns, technologies, web
 )
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_database()
+    yield
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="CTRL ALT CRAC INNOVATIONS (CAC INNOVATION) - Enterprise AI Platform, Agent Workflows, RAG Intelligence & API Services",
     version="1.0.0",
     docs_url="/docs",
-    redoc_url="/redoc"
+    redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # CORS Middleware
@@ -43,10 +50,6 @@ app.include_router(technologies.router, prefix=settings.API_V1_STR)
 
 # Web Browser Jinja2 Router
 app.include_router(web.router)
-
-@app.on_event("startup")
-def startup_event():
-    init_database(seed_demo=True)
 
 if __name__ == "__main__":
     import uvicorn
